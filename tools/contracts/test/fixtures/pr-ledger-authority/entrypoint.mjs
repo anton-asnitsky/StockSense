@@ -41,7 +41,7 @@ export async function createPrEntrypointFixture({ workflows = {}, pullNumber = 7
     const cloned = run('git', ['clone', '--shared', '--no-checkout', '--quiet', repositoryRoot, repoRoot], root);
     if (cloned.error || cloned.status !== 0) throw new Error(`Isolated clone failed: ${cloned.stderr}`);
     git(repoRoot, ['checkout', '--quiet', '--detach', BASE]);
-    for (const path of ['src', 'scripts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
+    for (const path of ['src', 'scripts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches',
       'Dockerfile.validator', 'Dockerfile.generator-kiota', 'kiota-runtime-inputs.json']) {
       await cp(join(packageRoot, path), join(contracts, path), { recursive: true, force: true });
     }

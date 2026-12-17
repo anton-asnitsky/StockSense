@@ -6,9 +6,9 @@ import { TextDecoder } from 'node:util';
 // the signed, checksum-pinned Alpine APK closure in Dockerfile.validator.
 export const VALIDATOR_RUNTIME = Object.freeze({
   apkDatabaseSha256: '33e900e92ac3e3f90fc68435956a182ffb4352c645092680f9da7f2f0c689e86',
-  node: '7e027679034844bb06f53bead732673553cf5bb0de424bbbd257b35c989d34b0',
+  node: '4b59b8e3f3fc8e01b0ae306bc62a5e1ab33f5dd3b37e48de6af0da6a75b7d5aa',
   files: Object.freeze({
-    'nodejs/bin/node': '7e027679034844bb06f53bead732673553cf5bb0de424bbbd257b35c989d34b0',
+    'nodejs/bin/node': '4b59b8e3f3fc8e01b0ae306bc62a5e1ab33f5dd3b37e48de6af0da6a75b7d5aa',
     'lib/ld-musl-x86_64.so.1': '095b047c631447e4fa50401fa7ffce01f678587040d65ba18c574981dc630de5',
     'usr/lib/libgcc_s.so.1': '5ea51dd885b6fc691eccc569d0bda739204204f6161e97075b26dc9c050d1ca1',
     'usr/lib/libstdc++.so.6.0.34': '67a940194aec6c44c3eb47a98e44c53d248e4dac5f4eb57c0971c0d6286eafe5'

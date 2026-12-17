@@ -27,7 +27,7 @@ function git(root, args) {
 async function fixture(root) {
   const contracts = join(root, 'tools/contracts');
   await mkdir(contracts, { recursive: true });
-  for (const path of ['src', 'scripts', 'package.json', 'pnpm-lock.yaml',
+  for (const path of ['src', 'scripts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches',
     'Dockerfile.validator', 'Dockerfile.generator-kiota', 'kiota-runtime-inputs.json']) {
     await cp(join(packageRoot, path), join(contracts, path), { recursive: true });
   }

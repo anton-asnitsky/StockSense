@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { buildSbom, parsePackageKey } from '../../src/sbom.mjs';
@@ -31,6 +31,60 @@ test('a package key yields name and version, and a peer suffix is not identity',
   // A peer-resolution suffix describes how a package was resolved, not what it is.
   assert.deepEqual(parsePackageKey('ajv-formats@3.0.1(ajv@8.20.0)'), { name: 'ajv-formats', version: '3.0.1' });
   assert.deepEqual(parsePackageKey('typescript@5.9.3'), { name: 'typescript', version: '5.9.3' });
+});
+
+async function copyPatchInputs(path) {
+  for (const input of ['pnpm-workspace.yaml', 'patches']) {
+    await cp(join(dirname(lockfile), input), join(dirname(path), input), { recursive: true });
+  }
+}
+
+test('the actual patched schema snapshot retains the upstream archive hash and identifies local changes', async () => {
+  const lock = YAML.parse(await readFile(lockfile, 'utf8'));
+  const key = 'typescript-json-schema@0.58.1';
+  const hash = lock.patchedDependencies[key];
+  const snapshot = Object.keys(lock.snapshots).find(name => name.startsWith(key));
+  assert.equal(snapshot, `${key}(patch_hash=${hash})`);
+  assert.deepEqual(parsePackageKey(snapshot), { name: 'typescript-json-schema', version: '0.58.1' });
+  const { document } = await buildSbom(lockfile, subject);
+  const schema = document.components.find(item => item.name === 'typescript-json-schema');
+  assert.deepEqual(schema.hashes, [{ alg: 'SHA-512',
+    content: Buffer.from(lock.packages[key].resolution.integrity.slice(7), 'base64').toString('hex') }]);
+  assert.deepEqual(schema.properties, [
+    { name: 'stocksense:patchPath', value: `patches/${key}.compatibility.patch` },
+    { name: 'stocksense:patchSha256', value: '368b6fe0bd2b7a3e0f43d851c154fa126042cf6acd03dab2622592c604d5a3f3' },
+    { name: 'stocksense:pnpmPatchHash', value: hash }
+  ]);
+});
+
+test('the SBOM rejects missing, malformed and inconsistent schema patch evidence', async () => {
+  const text = await readFile(lockfile, 'utf8');
+  const key = 'typescript-json-schema@0.58.1';
+  await withLockfile(text, async path => {
+    const reject = () => expectCode(buildSbom(path, subject), 'SBOM_PATCH');
+    await reject();
+    await copyPatchInputs(path);
+    await buildSbom(path, subject);
+    const hash = YAML.parse(text).patchedDependencies[key];
+    for (const changed of [text.replace(hash, '0'.repeat(64)), text.replaceAll(`patch_hash=${hash}`, 'patch_hash=bad'),
+      text.replace('patchedDependencies:', 'unrecognized:')]) {
+      await writeFile(path, changed);
+      await reject();
+    }
+    await writeFile(path, text);
+    const workspace = join(dirname(path), 'pnpm-workspace.yaml');
+    const original = await readFile(workspace);
+    for (const changed of ['{}', 'bad: [', `patchedDependencies:\n  ${key}: elsewhere.patch\n`]) {
+      await writeFile(workspace, changed);
+      await reject();
+    }
+    await writeFile(workspace, original);
+    const patch = join(dirname(path), 'patches', `${key}.compatibility.patch`);
+    await writeFile(patch, 'tampered');
+    await reject();
+    await rm(patch);
+    await reject();
+  });
 });
 
 test('the SBOM covers the locked tree with a hash for every component', async () => {
@@ -478,11 +532,14 @@ test('a lockfile this generator does not understand fails rather than half-repor
 });
 
 test('a component without an integrity hash is counted rather than hidden', async () => {
-  await withLockfile("lockfileVersion: '9.0'\npackages:\n  local-thing@1.0.0:\n    resolution:\n      directory: ../x\n",
+  const lock = YAML.parse(await readFile(lockfile, 'utf8'));
+  lock.packages['local-thing@1.0.0'] = { resolution: { directory: '../x' } };
+  await withLockfile(YAML.stringify(lock),
     async path => {
+      await copyPatchInputs(path);
       const { document } = await buildSbom(path, subject);
       assert.ok(document.components.length > 1);
-      assert.equal(document.components[0].hashes, undefined);
+      assert.equal(document.components.find(item => item.name === 'local-thing').hashes, undefined);
       const property = document.metadata.properties.find(item => item.name === 'stocksense:pnpmComponentsWithoutHash');
       assert.equal(property.value, '1');
     });

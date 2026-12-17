@@ -41,15 +41,19 @@ const exception = { id: finding.id, image: 'validator', package: finding.package
   createdAt: new Date(now.getTime() - 86_400_000).toISOString(),
   expiresAt: new Date(now.getTime() + 86_400_000).toISOString() };
 
-test('PR-tagged receipt binds live-authorized v2 ledger without claiming protected-main publication', async () => {
+test('PR-tagged receipt binds live-authorized v2 ledger without claiming protected-main publication', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'stocksense-ledger-pr-'));
   try {
-    await evidenceFiles(directory, []);
     const f = prFixture(); const { ledger, authority } = await fetchPrLedgerAuthority(f.input);
+    const authorityNow = f.input.now();
+    // Match the injected authority clock and the reader's default Date clock.
+    // Node restores this case-scoped mock before the other image-ledger cases.
+    t.mock.timers.enable({ apis: ['Date'], now: authorityNow });
+    await evidenceFiles(directory, [], authorityNow);
     const args = { directory, imageIds: { validator: imageId, kiota: imageId }, ledger, authority,
       expectedRevision: f.input.sourceRevision, actualRevision: f.input.sourceRevision,
       candidateTreeDigest: f.input.candidateTreeDigest, executionFingerprint: f.input.executionFingerprint,
-      runtimeManifestDigest: f.input.runtimeManifestDigest, now: f.input.now() };
+      runtimeManifestDigest: f.input.runtimeManifestDigest, now: authorityNow };
     const result = await verifyBoundImageEvidence(args);
     assert.equal(result.schema, PR_RECEIPT_SCHEMA);
     assert.equal(Object.hasOwn(result, 'mainSha'), false);
@@ -63,15 +67,21 @@ test('PR-tagged receipt binds live-authorized v2 ledger without claiming protect
       { code: 'PR_AUTH_BINDING' });
     await assert.rejects(verifyBoundImageEvidence({ ...args,
       authority: { ...authority, extra: true } }), { code: 'PR_AUTH_RECEIPT' });
-    await evidenceFiles(directory);
+    await evidenceFiles(directory, [finding], authorityNow);
     await assert.rejects(verifyBoundImageEvidence(args), { code: 'IMAGE_FINDINGS' });
     for (const changed of [{ ...finding, fixState: 'unknown' },
       { ...finding, severity: 'High', fixState: 'fixed', fixVersions: ['2.8.4'] }]) {
-      await evidenceFiles(directory, [changed]);
+      await evidenceFiles(directory, [changed], authorityNow);
       await assert.rejects(verifyBoundImageEvidence(args),
         { code: changed.fixState === 'unknown' ? 'IMAGE_SCAN' : 'IMAGE_FINDINGS' });
     }
-    await evidenceFiles(directory, []);
+    // Fixture coherence must not turn off the production 120-hour/future DB guards.
+    for (const databaseNow of [new Date(authorityNow.getTime() - 120 * 60 * 60 * 1000 - 1),
+      new Date(authorityNow.getTime() + 1)]) {
+      await evidenceFiles(directory, [], databaseNow);
+      await assert.rejects(verifyBoundImageEvidence(args), { code: 'IMAGE_SCAN' });
+    }
+    await evidenceFiles(directory, [], authorityNow);
     const badRow = { executionFingerprint: `sha256:${'f'.repeat(64)}`,
       runtimeManifestDigest: `sha256:${'e'.repeat(64)}`, finding: { ...exception,
         createdAt: '2026-11-20T00:00:00.000Z', expiresAt: '2026-11-21T00:00:00.000Z' } };
@@ -169,6 +179,15 @@ test('whole candidate manifest changes on code edits but excludes only the ledge
   assert.throws(() => candidateTreeDigestFromGit(Buffer.from('invalid\0')), /malformed/);
 });
 
+test('adding, modifying or removing the schema patch invalidates execution authority', () => {
+  const path = 'tools/contracts/patches/typescript-json-schema@0.58.1.compatibility.patch';
+  const withPatch = digit => executionFingerprintFromGit(
+    executionTree(`100644 blob ${digit.repeat(40)}\t${path}`));
+  assert.notEqual(executionFingerprint, withPatch('7'));
+  assert.notEqual(withPatch('7'), withPatch('8'));
+  assert.notEqual(withPatch('8'), executionFingerprintFromGit(executionTree()));
+});
+
 test('execution fingerprint permits ordinary sources but detects every protected addition', () => {
   assert.equal(executionFingerprint,
     executionFingerprintFromGit(executionTree(
@@ -191,7 +210,7 @@ test('execution fingerprint permits ordinary sources but detects every protected
   assert.throws(() => executionFingerprintFromGit(Buffer.from('bad\0')), /malformed/);
 });
 
-async function evidenceFiles(directory, validatorFindings = [finding]) {
+async function evidenceFiles(directory, validatorFindings = [finding], evidenceNow = now) {
   for (const name of ['validator', 'kiota']) {
     const purl = name === 'validator' ? finding.purl : 'pkg:nuget/Microsoft.OpenApi.Kiota@1.35.0';
     const sbom = { bomFormat: 'CycloneDX', specVersion: '1.6',
@@ -203,7 +222,7 @@ async function evidenceFiles(directory, validatorFindings = [finding]) {
     const scan = { schema: 'stocksense-image-scan-v2', image: name, imageId,
       sbomDigest: sha256(sbomBytes), scanner: SCANNERS.grype, status: 'completed',
       database: { status: 'valid', schemaVersion: 'v6.1.9',
-        source: 'https://grype.anchore.io/databases/v6/example', built: now.toISOString() },
+        source: 'https://grype.anchore.io/databases/v6/example', built: evidenceNow.toISOString() },
       findings: name === 'validator' ? validatorFindings : [] };
     await writeFile(join(directory, `${name}.scan.json`), JSON.stringify(scan));
   }
