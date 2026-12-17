@@ -7,6 +7,90 @@ import { fetchPrLedgerAuthority, verifyRetainedPrLedgerAuthority, parsePrLedgerA
 
 const refuses = (promise, code) => assert.rejects(promise, error => error.code === code);
 
+// Fresh synthetic authority for the explicitly approved fixed December window.
+// This does not renew any real November statement or finding decision.
+function decemberFixture(pullNumber = 74) {
+  const f = fixture({ contextOverride: { pullNumber } });
+  f.comments[0].body = f.body.replace('2026-11-30T00:00:00Z', '2026-12-24T23:59:59Z');
+  for (const comment of f.comments) {
+    comment.created_at = comment.updated_at = '2026-12-18T00:00:00Z';
+  }
+  f.input.now = () => new Date('2026-12-24T23:59:58.999Z');
+  return f;
+}
+
+test('fixed renewed mode permits fresh exact authority before its exclusive cutoff only for the same three PRs', async t => {
+  for (const pullNumber of [74, 75, 76]) await t.test(`PR${pullNumber}`, async () => {
+    const f = decemberFixture(pullNumber);
+    const { authority } = await fetchPrLedgerAuthority(f.input);
+    assert.equal(authority.pullNumber, pullNumber);
+    assert.equal(authority.authorization.expires, '2026-12-24T23:59:59Z');
+    assertPrLedgerAuthorityBinding(authority, { ...f.input, ledgerBlobSha: f.bid, now: f.input.now() });
+  });
+  for (const now of ['2026-12-24T23:59:59Z', '2026-12-25T00:00:00Z']) {
+    const f = decemberFixture(); f.input.now = () => new Date(now);
+    await refuses(fetchPrLedgerAuthority(f.input), 'PR_AUTH_TIME');
+    assert.equal(f.calls.length, 0, 'absolute cutoff refuses before requesting any live evidence');
+  }
+});
+
+test('renewed mode never revives November statements or extends individual statement lifetimes', async t => {
+  const old = fixture(); old.input.now = () => new Date('2026-12-17T00:00:00Z');
+  await refuses(fetchPrLedgerAuthority(old.input), 'PR_AUTH_COMMENT');
+  for (const [label, mutate] of [
+    ['beyond mode cutoff', f => { f.comments[0].body = f.comments[0].body.replace('2026-12-24T23:59:59Z', '2026-12-25T00:00:00Z'); }],
+    ['more than seven days', f => { f.comments[0].created_at = f.comments[0].updated_at = '2026-12-17T00:00:00Z'; }],
+    ['future-created', f => { f.comments[0].created_at = f.comments[0].updated_at = '2026-12-25T00:00:00Z'; }]
+  ]) await t.test(label, async () => {
+    const f = decemberFixture(); mutate(f);
+    await refuses(fetchPrLedgerAuthority(f.input), 'PR_AUTH_TIME');
+  });
+  const week = decemberFixture();
+  week.comments[0].created_at = week.comments[0].updated_at = '2026-12-17T23:59:59Z';
+  await fetchPrLedgerAuthority(week.input);
+  const tooLong = decemberFixture();
+  tooLong.comments[0].created_at = tooLong.comments[0].updated_at = '2026-12-17T23:59:58Z';
+  await refuses(fetchPrLedgerAuthority(tooLong.input), 'PR_AUTH_TIME');
+});
+
+test('mode cutoff is enforced during initial and repeated collection and by retained-receipt consumers', async t => {
+  const before = '2026-12-24T23:59:58.999Z', cutoff = '2026-12-24T23:59:59Z';
+  for (const failAt of [2, 3, 4]) await t.test(`clock reaches cutoff at observation ${failAt}`, async () => {
+    const f = decemberFixture(); let ticks = 0;
+    f.input.now = () => new Date(++ticks >= failAt ? cutoff : before);
+    await refuses(fetchPrLedgerAuthority(f.input), 'PR_AUTH_TIME');
+  });
+  const f = decemberFixture(); let clock = before;
+  f.input.now = () => new Date(clock);
+  const result = await fetchPrLedgerAuthority(f.input);
+  clock = cutoff;
+  await refuses(result.revalidate(), 'PR_AUTH_TIME');
+  await refuses(verifyRetainedPrLedgerAuthority(f.input, result.authority), 'PR_AUTH_TIME');
+  assert.throws(() => assertPrLedgerAuthorityBinding(result.authority,
+    { ...f.input, ledgerBlobSha: f.bid, now: new Date(clock) }), { code: 'PR_AUTH_BINDING' });
+  for (const consumer of ['revalidate', 'retained']) await t.test(`${consumer} crosses cutoff during live retrieval`, async () => {
+    const crossing = decemberFixture(); let reading = before;
+    crossing.input.now = () => new Date(reading);
+    const current = await fetchPrLedgerAuthority(crossing.input);
+    crossing.hook((path, row) => { if (path === P) reading = cutoff; return row; });
+    await refuses(consumer === 'revalidate' ? current.revalidate()
+      : verifyRetainedPrLedgerAuthority(crossing.input, current.authority), 'PR_AUTH_TIME');
+  });
+});
+
+test('comment expiry remains earlier than mode cutoff and is rechecked at terminal boundaries', async () => {
+  const f = decemberFixture();
+  f.comments[0].body = f.comments[0].body.replace('2026-12-24T23:59:59Z', '2026-12-20T00:00:00Z');
+  let clock = '2026-12-19T23:59:59.999Z'; f.input.now = () => new Date(clock);
+  const result = await fetchPrLedgerAuthority(f.input);
+  assert.equal(result.authority.authorization.expires, '2026-12-20T00:00:00Z');
+  clock = '2026-12-20T00:00:00Z';
+  await refuses(result.revalidate(), 'PR_AUTH_COMMENT');
+  await refuses(verifyRetainedPrLedgerAuthority(f.input, result.authority), 'PR_AUTH_COMMENT');
+  assert.throws(() => assertPrLedgerAuthorityBinding(result.authority,
+    { ...f.input, ledgerBlobSha: f.bid, now: new Date(clock) }), { code: 'PR_AUTH_BINDING' });
+});
+
 test('pure binding guard preserves exact independent source/runtime/blob and closed authority policy', async () => {
   const f = fixture(); const { authority } = await fetchPrLedgerAuthority(f.input);
   const binding = { ...f.input, ledgerBlobSha: f.bid, now: f.input.now() };
@@ -108,8 +192,8 @@ test('owner statement rejects spoofed, edited, expired, duplicate and conflictin
     ['wrong PR', f => { f.comments[0].issue_url = `https://api.github.com${P}/issues/75`; }, 'PR_AUTH_COMMENT'],
     ['expired', f => { f.comments[0].body = f.body.replace('2026-11-30', '2026-11-27'); }, 'PR_AUTH_TIME'],
     ['too long', f => { f.comments[0].body = f.body.replace('2026-11-30', '2026-12-05'); }, 'PR_AUTH_TIME'],
-    ['past sunset', f => { f.comments[0].created_at = f.comments[0].updated_at = '2026-12-08T00:00:00Z';
-      f.comments[0].body = f.body.replace('2026-11-30', '2026-12-11'); f.input.now = () => new Date('2026-12-09T00:00:00Z'); }, 'PR_AUTH_TIME'],
+    ['past sunset', f => { f.comments[0].created_at = f.comments[0].updated_at = '2026-12-22T00:00:00Z';
+      f.comments[0].body = f.body.replace('2026-11-30', '2026-12-25'); f.input.now = () => new Date('2026-12-23T00:00:00Z'); }, 'PR_AUTH_TIME'],
     ['wrong measured candidate', f => { f.comments[0].body = f.body.replace(digest('candidate'), digest('wrong')); }, 'PR_AUTH_BINDING'],
     ['missing U2', f => { f.comments[1].body = 'not approval'; }, 'PR_AUTH_U2_COMMENT'],
     ['duplicate', f => { f.comments.push({ ...f.comments[0], id: 503 }); f.data.get(`${P}/pulls/74`).comments++; }, 'PR_AUTH_COMMENT'],
@@ -244,7 +328,7 @@ test('genuine expiration and listing bound fail closed', async () => {
   await refuses(fetchPrLedgerAuthority(expired.input), 'PR_AUTH_COMMENT');
   const oversized = fixture(); oversized.data.get(`${P}/pulls/74`).comments = 10001;
   await refuses(fetchPrLedgerAuthority(oversized.input), 'PR_AUTH_PAGINATION');
-  const sunset = fixture(); sunset.input.now = () => new Date('2026-12-10T23:59:59Z');
+  const sunset = fixture(); sunset.input.now = () => new Date('2026-12-24T23:59:59Z');
   await refuses(fetchPrLedgerAuthority(sunset.input), 'PR_AUTH_TIME');
 });
 

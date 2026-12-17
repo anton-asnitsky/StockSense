@@ -1,6 +1,6 @@
 # Resource-bounded Kiota proof image. Pin the SDK by immutable image digest;
 # the approved generator version is restored during the build.
-FROM mcr.microsoft.com/dotnet/sdk@sha256:0d99ebf1ccad15037b5c98c9fe8979d6b8dbac23812feae2277a0b277b5c5ffa AS build
+FROM mcr.microsoft.com/dotnet/sdk@sha256:d97ec65b2aa644215bf7954983929c7df708af88ee8a96ca4e2cbfc76c7a627d AS build
 
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_NOLOGO=1 \
@@ -23,7 +23,7 @@ FROM --platform=linux/amd64 python@sha256:2784af835b90070d9d37d3aa5aa01a3e825d88
 COPY scripts/build-kiota-runtime.py kiota-runtime-inputs.json /recipe/
 RUN --mount=type=secret,id=nuget_ca ["/bin/sh", "-c", "python /recipe/build-kiota-runtime.py --self-test && python /recipe/build-kiota-runtime.py /recipe/kiota-runtime-inputs.json"]
 
-FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/runtime@sha256:e7e90bfc3ce16f9efdf18c25c7e4876af4ffba7ea50582878f6ea05b1e04a7ec AS microsoft-payload
+FROM --platform=linux/amd64 mcr.microsoft.com/dotnet/runtime@sha256:cbb82036f15cce1b151148d5f810cee544cf98764339e9cb95b1d15cc38d39d0 AS microsoft-payload
 FROM scratch
 COPY --from=runtime-build /rootfs/ /
 COPY --from=microsoft-payload /usr/share/dotnet /usr/share/dotnet
@@ -32,7 +32,7 @@ COPY --from=microsoft-payload /etc/group /etc/group
 # .NET's optional LTTng provider targets ABI .so.0, unavailable in Noble.
 # Preserve its signed bytes and disable loading through the documented setting.
 ENV APP_UID=1654 ASPNETCORE_HTTP_PORTS=8080 DOTNET_RUNNING_IN_CONTAINER=true \
-    DOTNET_VERSION=10.0.15 DOTNET_LTTng=0 COMPlus_LTTng=0
+    DOTNET_VERSION=10.0.16 DOTNET_LTTng=0 COMPlus_LTTng=0
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     DOTNET_NOLOGO=1 \
     HOME=/tmp

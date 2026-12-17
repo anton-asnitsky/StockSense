@@ -20,7 +20,9 @@ allowBuilds:
 # exists, so an override cannot resolve them and pretending otherwise would
 # hide a real finding.
 overrides:
-  fast-xml-parser@5.11.2: '5.12.0'
+  fast-xml-parser@5.11.2: '5.12.1'
+  # Preserve Modelina's schema parent; its two CommonJS glob.sync calls are verified.
+  typescript-json-schema@0.58.1>glob: '14.0.6'
   # ESLint validates rules against draft-04 using the Ajv 6 API.
   eslint>ajv: '6.15.0'
   fast-uri: '3.1.9'
@@ -36,3 +38,5 @@ overrides:
   # package from the tree instead of excusing it. js-yaml 3 uses argparse only
   # in its own command-line binary, which nothing here invokes.
   argparse: '>=2.0.1'
+patchedDependencies:
+  typescript-json-schema@0.58.1: patches/typescript-json-schema@0.58.1.compatibility.patch

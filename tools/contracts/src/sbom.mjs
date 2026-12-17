@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -159,6 +159,40 @@ export function parsePackageKey(key) {
   return { name: match.groups.name, version: match.groups.version };
 }
 
+const schemaKey = 'typescript-json-schema@0.58.1';
+const schemaPatch = `patches/${schemaKey}.compatibility.patch`;
+const patchSha = '368b6fe0bd2b7a3e0f43d851c154fa126042cf6acd03dab2622592c604d5a3f3';
+const schemaArchive = 'sha512-EcmquhfGEmEJOAezLZC6CzY0rPNzfXuky+Z3zoXULEEncW8e13aAjmC2r8ppT1bvvDekJj1TJ4xVhOdkjYtkUA==';
+
+async function schemaPatchProperties(directory, lock) {
+  const invalid = () => fail('SBOM_PATCH', 'BR6.5', 'Schema patch does not match the reviewed workspace, lock and bytes');
+  const workspace = join(directory, 'pnpm-workspace.yaml');
+  const path = join(directory, schemaPatch);
+  let declaration;
+  let digest;
+  try {
+    if (!(await lstat(workspace)).isFile() || !(await lstat(dirname(path))).isDirectory() ||
+        !(await lstat(path)).isFile()) return invalid();
+    declaration = YAML.parse(await readFile(workspace, 'utf8'), { strict: true, uniqueKeys: true })?.patchedDependencies;
+    digest = createHash('sha256').update(await readFile(path)).digest('hex');
+  } catch { return invalid(); }
+
+  // pnpm 11 records the relative path in the workspace and a scalar hash in the lock.
+  const hash = lock.patchedDependencies?.[schemaKey];
+  const snapshot = `${schemaKey}(patch_hash=${hash})`;
+  const snapshots = Object.keys(lock.snapshots ?? {}).filter(key => key.startsWith(`${schemaKey}(`) || key === schemaKey);
+  if (!isDeepStrictEqual(declaration, { [schemaKey]: schemaPatch }) ||
+      !isDeepStrictEqual(lock.patchedDependencies, { [schemaKey]: patchSha }) || digest !== hash ||
+      lock.packages[schemaKey]?.resolution?.integrity !== schemaArchive ||
+      snapshots.length !== 1 || snapshots[0] !== snapshot ||
+      lock.snapshots[snapshot]?.dependencies?.glob !== '14.0.6') return invalid();
+  return [
+    { name: 'stocksense:patchPath', value: schemaPatch },
+    { name: 'stocksense:patchSha256', value: digest },
+    { name: 'stocksense:pnpmPatchHash', value: hash }
+  ];
+}
+
 const purl = (name, version) =>
   `pkg:npm/${name.split('/').map(part => encodeURIComponent(part)).join('/')}@${encodeURIComponent(version)}`;
 
@@ -196,10 +230,12 @@ export async function buildSbom(lockfilePath, subject) {
       name,
       version,
       purl: purl(name, version),
-      ...(hash ? { hashes: [hash] } : {})
+      ...(hash ? { hashes: [hash] } : {}),
+      ...(key === schemaKey ? { properties: await schemaPatchProperties(dirname(lockfilePath), lock) } : {})
     });
   }
   if (!components.length) fail('SBOM_COMPONENT', 'BR6.5', 'An SBOM with no components is not evidence');
+  if (!Object.hasOwn(lock.packages, schemaKey)) fail('SBOM_PATCH', 'BR6.5', 'Missing patched schema package');
 
   // The pnpm graph is only one part of the toolchain. Read the actual build
   // recipes so a changed pin cannot leave a plausible but stale SBOM behind.
@@ -225,7 +261,7 @@ export async function buildSbom(lockfilePath, subject) {
   const oasVersion = required(differ, /const version = '([0-9.]+)'/, 'oasdiff version')[1];
   const oasLinux = required(differ, /'linux-x64': \['linux_amd64', '([0-9a-f]{64})'\]/, 'oasdiff Linux archive')[1];
   const pkg = JSON.parse(manifest);
-  if (pkg.engines?.node !== '24.22.3' || pkg.packageManager !== 'pnpm@11.25.0') {
+  if (pkg.engines?.node !== '24.24.0' || pkg.packageManager !== 'pnpm@11.25.0') {
     fail('SBOM_TOOL_PIN', 'BR6.5', 'Node and pnpm must match the reviewed CI toolchain');
   }
   add('container', 'validator-node-image', pkg.engines.node, nodeDigest, 'Dockerfile.validator');

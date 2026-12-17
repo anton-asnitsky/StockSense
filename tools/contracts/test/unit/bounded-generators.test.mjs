@@ -171,7 +171,7 @@ test('all Kiota Dockerfile RUN instructions use exec form and pin the minimal ru
   const runs = dockerfile.split(/\r?\n/).filter(line => line.startsWith('RUN '));
   assert.ok(runs.length > 0);
   for (const line of runs) assert.ok(Array.isArray(JSON.parse(line.replace(/^RUN (?:--mount=\S+ )*/, ''))), line);
-  assert.match(dockerfile, /mcr\.microsoft\.com\/dotnet\/runtime@sha256:e7e90bfc3ce16f9efdf18c25c7e4876af4ffba7ea50582878f6ea05b1e04a7ec/);
+  assert.match(dockerfile, /mcr\.microsoft\.com\/dotnet\/runtime@sha256:cbb82036f15cce1b151148d5f810cee544cf98764339e9cb95b1d15cc38d39d0/);
   assert.match(dockerfile, /<TargetFramework>net10\.0<\/TargetFramework>/);
   assert.match(dockerfile, /COPY --from=build \/opt\/kiota-probe \/opt\/kiota-probe/);
 });
