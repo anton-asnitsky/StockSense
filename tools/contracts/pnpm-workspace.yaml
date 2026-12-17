@@ -20,6 +20,7 @@ allowBuilds:
 # exists, so an override cannot resolve them and pretending otherwise would
 # hide a real finding.
 overrides:
+  minimatch@11.0.8: '11.0.10'
   fast-xml-parser@5.11.2: '5.12.1'
   # Preserve Modelina's schema parent; its two CommonJS glob.sync calls are verified.
   typescript-json-schema@0.58.1>glob: '14.0.6'
