@@ -1,7 +1,7 @@
 name: U1 policy candidate technical proof (diagnostic only)
 on:
   push:
-    branches: [codex/u1-policy-hosted-proof]
+    branches: [codex/u1-december-hosted-proof]
     paths: ['.github/workflows/u1-integrated-hosted-proof.yml', '.github/u1-integrated-proof/**']
 permissions:
   contents: read
@@ -18,8 +18,8 @@ jobs:
       PROOF_LANE: ${{ matrix.lane }}
       # Frozen production candidate; diagnostic harness is a separate checkout.
       CANDIDATE_READY: 'true'
-      CANDIDATE: c1375dcaa03bec40f7915a2117ad0614856579b3
-      SDK: mcr.microsoft.com/dotnet/sdk@sha256:0d99ebf1ccad15037b5c98c9fe8979d6b8dbac23812feae2277a0b277b5c5ffa
+      CANDIDATE: 790fa68e30ea12db47f4836701d5ab3b6e7c1fbe
+      SDK: mcr.microsoft.com/dotnet/sdk@sha256:d97ec65b2aa644215bf7954983929c7df708af88ee8a96ca4e2cbfc76c7a627d
     steps:
       - name: Check out diagnostic harness
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           path: candidate
-          ref: c1375dcaa03bec40f7915a2117ad0614856579b3
+          ref: 790fa68e30ea12db47f4836701d5ab3b6e7c1fbe
           fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
@@ -38,7 +38,7 @@ jobs:
           version: 11.25.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: 24.22.3
+          node-version: 24.24.0
       - name: Bind diagnostic and production identities and install pinned tools
         run: |
           set -euo pipefail
@@ -51,7 +51,7 @@ jobs:
           git -C candidate rev-parse HEAD > "$proof/candidate-revision.txt"
           git -C candidate rev-parse 'HEAD^{tree}' > "$proof/candidate-tree.txt"
           printf '%s\n' 'Diagnostic technical evidence only. No accepted finding, owner authorization, positive production combined SBOM, or ordinary PR check is asserted.' > "$proof/LIMITATIONS.txt"
-          test "$(node --version)" = v24.22.3
+          test "$(node --version)" = v24.24.0
           test "$(pnpm --version)" = 11.25.0
           pnpm --dir candidate/tools/contracts install --frozen-lockfile 2>&1 | tee "$proof/host-install.txt"
           (cd candidate && dotnet --info && dotnet tool restore && dotnet tool run kiota -- --version) > "$proof/host-dotnet.txt"
