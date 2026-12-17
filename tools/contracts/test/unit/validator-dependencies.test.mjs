@@ -21,6 +21,50 @@ test('actual Modelina dependency closure resolves the reviewed parents and fixes
   assert.equal(typeof xml.XMLValidator.validate, 'function');
 });
 
+test('glob and both ESLint callers resolve the reviewed minimatch release', () => {
+  const eslint = createRequire(require.resolve('eslint'));
+  const configArray = createRequire(eslint.resolve('@eslint/config-array'));
+  const globParent = createRequire(schema.resolve('glob'));
+  for (const parent of [globParent, eslint, configArray]) {
+    assert.equal(parent('minimatch/package.json').version, '11.0.10');
+    assert.equal(parent.resolve('minimatch'), globParent.resolve('minimatch'));
+  }
+});
+
+test('minimatch keeps later default matches case-sensitive across callers', () => {
+  const entry = createRequire(schema.resolve('glob')).resolve('minimatch');
+  // Each process starts with an empty matcher cache. In the second process
+  // the later caller must see the same defaults as the untouched control.
+  const code = `
+    const assert = require('node:assert/strict');
+    const { minimatch } = require(process.argv[1]);
+    const pattern = 'ticket*.ts';
+    const defaults = () => minimatch('TICKET1.TS', pattern);
+    if (process.argv[2] === 'prime') {
+      const options = { ['__proto__']: { nocase: true } };
+      assert.ok(Object.prototype.propertyIsEnumerable.call(options, '__proto__'));
+      minimatch('ticket1.ts', pattern, options);
+      assert.equal(Object.getPrototypeOf(options), Object.prototype);
+      assert.equal(Object.prototype.nocase, undefined);
+    }
+    const actual = defaults();
+    assert.equal(actual, false);
+    assert.equal(minimatch('ORDER1.TS', 'order*.ts'), false);
+    assert.equal(minimatch('TICKET1.TS', pattern, { nocase: true }), true);
+    process.stdout.write(JSON.stringify(actual));`;
+  function probe(mode) {
+    const result = spawnSync(process.execPath, ['-e', code, entry, mode], {
+      encoding: 'utf8', timeout: 5000, windowsHide: true, maxBuffer: 65536
+    });
+    assert.equal(result.error, undefined, result.error?.message);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  const control = probe('control');
+  assert.equal(control, false);
+  assert.equal(probe('prime'), control);
+});
+
 test('parent glob path preserves ordinary, no-match, brace and recursive results', async () => {
   const root = await mkdtemp(join(tmpdir(), 'stocksense-glob-'));
   try {
