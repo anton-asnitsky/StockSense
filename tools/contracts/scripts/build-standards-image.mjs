@@ -69,7 +69,7 @@ try {
     '--cpus=1',
     '--memory=2147483648', '--memory-swap=2147483648', '--user=65532:65532',
     '--entrypoint=/nodejs/bin/node', id, '--version'], 'runtime smoke');
-  if (version !== 'v24.22.3') throw new Error('Validator runtime Node version differs from the pin');
+  if (version !== 'v24.24.0') throw new Error('Validator runtime Node version differs from the pin');
   const evidencePath = resolve(process.env.STOCKSENSE_STANDARDS_RUNTIME_EVIDENCE ??
     join(contractsRoot, 'dist/validator-runtime.json'));
   mkdirSync(dirname(evidencePath), { recursive: true });

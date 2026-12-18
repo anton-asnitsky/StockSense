@@ -80,3 +80,19 @@ test('real adapter freshness rejects an owner comment removed after immutable ev
     await assert.rejects(fetchPrLedgerAuthority(input), { code: 'PR_AUTH_API' });
   }, path => path === `${P}/issues/comments/501` ? new globalThis.Response('', { status: 404 }) : undefined);
 });
+
+test('real HTTP authority preserves the renewed fixed cutoff and refuses retained use at its boundary', async () => {
+  const f = fixture();
+  f.comments[0].body = f.body.replace('2026-11-30T00:00:00Z', '2026-12-24T23:59:59Z');
+  for (const comment of f.comments) comment.created_at = comment.updated_at = '2026-12-18T00:00:00Z';
+  let clock = '2026-12-24T23:59:58.999Z'; f.input.now = () => new Date(clock);
+  await withHttp(f, async (input, calls) => {
+    const result = await fetchPrLedgerAuthority(input);
+    assert.equal(result.authority.authorization.expires, '2026-12-24T23:59:59Z');
+    clock = '2026-12-24T23:59:59Z';
+    const before = calls.length;
+    await assert.rejects(result.revalidate(), { code: 'PR_AUTH_TIME' });
+    await assert.rejects(verifyRetainedPrLedgerAuthority(input, result.authority), { code: 'PR_AUTH_TIME' });
+    assert.equal(calls.length, before, 'cutoff cannot be bypassed by retained HTTP evidence');
+  });
+});
