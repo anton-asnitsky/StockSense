@@ -14,6 +14,42 @@ const schema = createRequire(schemaEntry);
 const glob = schema('glob');
 const xml = modelina('fast-xml-parser');
 
+test('ESLint cross-spawn preserves Node arguments and exit codes without a shell', () => {
+  const eslint = createRequire(require.resolve('eslint'));
+  assert.equal(eslint('cross-spawn/package.json').version, '7.1.1');
+  const spawn = eslint('cross-spawn');
+  const args = ['two words', 'café'];
+  const options = { shell: false, timeout: 10000, windowsHide: true, encoding: 'utf8' };
+  const result = spawn.sync(process.execPath,
+    ['-e', 'process.stdout.write(JSON.stringify(process.argv.slice(1)))', ...args], options);
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), args);
+  const failure = spawn.sync(process.execPath, ['-e', 'process.exit(7)'], options);
+  assert.ifError(failure.error);
+  assert.equal(failure.status, 7);
+});
+
+test('Secretlint package normalization resolves the reviewed semver and respects range boundaries', () => {
+  const secretlint = createRequire(require.resolve('secretlint'));
+  const readPkg = createRequire(secretlint.resolve('read-pkg'));
+  const normalize = createRequire(readPkg.resolve('normalize-package-data'));
+  assert.equal(normalize('semver/package.json').version, '7.8.6');
+  const semver = normalize('semver');
+  const range = '>=24.0.0 <25.0.0';
+  assert.equal(semver.satisfies('24.24.0', range), true);
+  assert.equal(semver.satisfies('24.0.0', range), true);
+  assert.equal(semver.satisfies('25.0.0', range), false);
+  assert.equal(semver.satisfies('23.9.0', range), false);
+  assert.equal(semver.satisfies('24.1.0-beta.1', range), false);
+  assert.equal(semver.valid('invalid'), null);
+});
+
+test('the lockfile has no remaining affected development resolutions', async () => {
+  const lock = await readFile(new URL('../../pnpm-lock.yaml', import.meta.url), 'utf8');
+  assert.doesNotMatch(lock, /^  (?:cross-spawn@7\.0\.6|semver@7\.8\.5):$/m);
+});
+
 test('actual Modelina dependency closure resolves the reviewed parents and fixes', () => {
   assert.equal(modelina('typescript-json-schema/package.json').version, '0.58.1');
   assert.equal(schema('glob/package.json').version, '14.0.6');
