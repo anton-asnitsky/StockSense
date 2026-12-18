@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { component, rawProfile } from '../fixtures/kiota-match-identity/profile.mjs';
 import { inspectImageScan, normalizeImageScan, readImageEvidence, retainRawImageScan, SCANNERS, sha256, validateImageExceptions, verifyImageDispositions, verifyRawImageScan } from '../../src/image-evidence.mjs';
 
 const imageId = `sha256:${'a'.repeat(64)}`;
@@ -80,6 +81,118 @@ test('observed generic Node binary finding is reported but fixed Critical still 
 
 const currentDb = () => ({ valid: true, built: new Date().toISOString(), schemaVersion: 'v6.1.10',
   from: 'https://grype.anchore.io/databases/v6/example' });
+
+const gccScan = raw => normalizeImageScan(raw, currentDb(), 'kiota', imageId, sbomDigest);
+
+test('Kiota preserves each searched release separately from the reported namespace', () => {
+  const raw = rawProfile();
+  const rows = inspectImageScan(gccScan(raw), 'kiota', imageId, sbomDigest);
+  assert.equal(rows.length, 17);
+  assert.equal(new Set(rows.map(row => JSON.stringify([row.id, row.matchContext.searchedNamespace]))).size, 17);
+  assert.deepEqual(rows.map(row => row.matchContext), raw.matches.map(match => ({
+    artifactId: component['bom-ref'], reportedNamespace: 'ubuntu:distro:ubuntu:24.04',
+    searchedNamespace: match.matchDetails[0].searchedBy.namespace,
+    versionConstraint: match.matchDetails[0].found.versionConstraint,
+    fixVersions: match.vulnerability.fix.versions
+  })));
+  assert.deepEqual(rows.filter(row => row.fixState === 'fixed').map(row => row.matchContext.searchedNamespace),
+    ['ubuntu:distro:ubuntu:26.04']);
+  assert.deepEqual(gccScan({ matches: raw.matches.reverse() }).findings, rows.reverse());
+  assert.throws(() => normalizeImageScan(raw, currentDb(), 'validator', imageId, sbomDigest), { code: 'IMAGE_SCAN' });
+});
+
+test('Kiota rejects ambiguous raw match details, incomplete releases and fix drift', () => {
+  for (const change of [
+    rows => rows.pop(),
+    rows => rows.push(rows[0]),
+    rows => { rows[0] = rows[1]; },
+    rows => { rows[0].artifact.id += '0'; },
+    rows => { rows[0].artifact.purl += '&extra=true'; },
+    rows => { rows[0].artifact.name = 'other'; },
+    rows => { rows[0].vulnerability.namespace = 'ubuntu:distro:ubuntu:26.04'; },
+    rows => { rows[0].vulnerability.severity = 'Low'; },
+    rows => { rows[0].vulnerability.fix.state = 'unknown'; },
+    rows => { rows[0].matchDetails = []; },
+    rows => rows[0].matchDetails.push(rows[0].matchDetails[0]),
+    rows => { rows[0].matchDetails[0].matcher = 'other'; },
+    rows => { rows[0].matchDetails[0].searchedBy.namespace = ''; },
+    rows => { rows[0].matchDetails[0].searchedBy.distro.version = '24.04'; },
+    rows => { rows[0].matchDetails[0].searchedBy.package.version = '14'; },
+    rows => { rows[0].matchDetails[0].found.vulnerabilityID = rows[3].vulnerability.id; },
+    rows => { rows[0].matchDetails[0].found.versionConstraint = 'other'; },
+    rows => { rows[0].matchDetails[0].fix = {}; },
+    rows => { rows[9].matchDetails[0].fix.suggestedVersion = '14'; },
+    rows => { rows[9].vulnerability.fix.available[0].version = '14'; },
+    rows => { rows[9].vulnerability.fix.versions = []; }
+  ]) {
+    const raw = rawProfile();
+    change(raw.matches);
+    assert.throws(() => gccScan(raw), { code: 'IMAGE_SCAN' }, String(change));
+  }
+  assert.throws(() => gccScan({ ...rawProfile(), ignoredMatches: [{}] }), { code: 'IMAGE_SCAN' });
+});
+
+test('Kiota rejects incomplete or extraneous normalized context', () => {
+  for (const change of [
+    row => { delete row.matchContext; },
+    row => { row.matchContext.extra = true; },
+    row => { row.matchContext.searchedNamespace = 'ubuntu:distro:ubuntu:24.04'; },
+    row => { row.matchContext.versionConstraint = ''; },
+    row => { row.matchContext.fixVersions = ['14']; },
+    row => { row.matchContext.artifactId = 'unknown'; }
+  ]) {
+    const report = gccScan(rawProfile());
+    change(report.findings[0]);
+    assert.throws(() => inspectImageScan(report, 'kiota', imageId, sbomDigest), { code: 'IMAGE_SCAN' });
+  }
+});
+
+test('Kiota verifies the inspected bytes and reconstructs namespace order from raw output', async () => {
+  await withDirectory(async directory => {
+    const raw = rawProfile();
+    const db = currentDb();
+    const binding = { name: 'kiota', imageId, sbomDigest, revision };
+    await retainRawImageScan(directory, { ...binding, scanText: JSON.stringify(raw), databaseText: JSON.stringify(db) });
+    const report = normalizeImageScan(raw, db, 'kiota', imageId, sbomDigest);
+    const file = join(directory, 'kiota.scan.json');
+    const bytes = Buffer.from(JSON.stringify(report));
+    await writeFile(file, bytes);
+    const input = { ...binding, scanDigest: sha256(bytes) };
+    await verifyRawImageScan(directory, input);
+    await writeFile(file, JSON.stringify(report, null, 2));
+    await assert.rejects(verifyRawImageScan(directory, input), { code: 'IMAGE_RAW' });
+    const [a, b] = report.findings;
+    [a.matchContext, b.matchContext] = [b.matchContext, a.matchContext];
+    const swapped = Buffer.from(JSON.stringify(report));
+    await writeFile(file, swapped);
+    await assert.rejects(verifyRawImageScan(directory, { ...binding, scanDigest: sha256(swapped) }),
+      { code: 'IMAGE_RAW' });
+  });
+});
+
+test('bound Kiota inventory requires one exact gcc-14 component and all its matches', async () => {
+  await withDirectory(async directory => {
+    const check = async (components, raw = rawProfile()) => {
+      for (const name of ['validator', 'kiota']) {
+        const validator = name === 'validator';
+        const bytes = Buffer.from(JSON.stringify({ bomFormat: 'CycloneDX', specVersion: '1.6',
+          metadata: { properties: [{ name: 'stocksense:imageId', value: imageId }] },
+          components: validator ? [{ name: 'yaml', version: '2.8.3', purl: 'pkg:npm/yaml@2.8.3' }]
+            : [{ name: 'Kiota', version: '1.38.0', purl: 'pkg:nuget/Kiota@1.38.0' }, ...components] }));
+        await writeFile(join(directory, `${name}.cdx.json`), bytes);
+        const report = normalizeImageScan(validator ? { matches: [] } : raw, currentDb(), name, imageId, sha256(bytes));
+        await writeFile(join(directory, `${name}.scan.json`), JSON.stringify(report));
+      }
+      return readImageEvidence(directory, { validator: imageId, kiota: imageId }, { requireClean: false });
+    };
+    assert.equal((await check([component])).records[1].findings, 17);
+    for (const components of [[], [component, component], [{ ...component, 'bom-ref': 'different' }],
+      [{ ...component, version: '14' }], [component, { 'bom-ref': component['bom-ref'] }]]) {
+      await assert.rejects(check(components), { code: 'IMAGE_SBOM' });
+    }
+    await assert.rejects(check([component], { matches: [] }), { code: 'IMAGE_SCAN' });
+  });
+});
 const nodeMatch = () => ({ artifact: { name: 'node', version: '24.22.2', type: 'binary',
   purl: 'pkg:generic/node@24.22.2' }, vulnerability: { id: 'CVE-2026-126051', severity: 'High',
   fix: { state: 'fixed', versions: ['24.22.3'] } } });
