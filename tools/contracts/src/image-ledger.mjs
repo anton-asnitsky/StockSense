@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { TextDecoder } from 'node:util';
 import { IMAGE_NAMES, readImageEvidence, sha256,
-  validateImageExceptions, verifyImageDispositions } from './image-evidence.mjs';
+  validateImageExceptions, verifyImageDispositions, verifyRawImageScan } from './image-evidence.mjs';
 import { normalizeKiotaRuntimeManifest } from './kiota-runtime-manifest.mjs';
 import { sourceTreeDigest } from './source-digest.mjs';
 import { assertPrLedgerAuthorityBinding } from './pr-ledger-authority.mjs';
@@ -203,7 +203,8 @@ export async function verifyBoundImageEvidence({ directory, imageIds, ledger,
     item.finding && typeof item.finding === 'object' &&
     IMAGE_NAMES.includes(item.finding.image) &&
     (version === 'stocksense-image-exceptions-v1'
-      ? DIGEST.test(item.candidateTreeDigest ?? '') &&
+      ? !Object.hasOwn(item.finding, 'matchContext') &&
+        DIGEST.test(item.candidateTreeDigest ?? '') &&
         item.candidateTreeDigest === candidateTreeDigest
       : DIGEST.test(item.executionFingerprint ?? '') &&
         DIGEST.test(item.runtimeManifestDigest ?? ''))),
@@ -236,6 +237,13 @@ export async function verifyBoundImageEvidence({ directory, imageIds, ledger,
     let report;
     try { report = JSON.parse(bytes.toString('utf8')); }
     catch { throw new Error(`Image ledger refused: ${name} scan is malformed`); }
+    if (report.findings.some(finding => Object.hasOwn(finding, 'matchContext'))) {
+      requireValue(version === 'stocksense-image-exceptions-v2',
+        'qualified matches require an execution and runtime baseline');
+      // Replay the raw match details against the same scan bytes selected above.
+      await verifyRawImageScan(directory, { name, imageId: record.imageId,
+        sbomDigest: record.sbomDigest, revision: actualRevision, scanDigest: record.scanDigest });
+    }
     const dispositions = selected.filter(item => item.finding.image === name)
       .map(item => item.finding);
     const result = verifyImageDispositions(report, dispositions,
