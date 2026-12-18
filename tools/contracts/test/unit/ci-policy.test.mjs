@@ -29,13 +29,48 @@ const disposition = (finding = affected(), overrides = {}) => ({
   expiresAt: '2099-01-01T00:00:00Z', ...overrides
 });
 
-test('repository CI policy accepts its reviewed metadata guard bytes', () => {
+// This unit exercises the static byte pin. Only the dedicated hosted policy
+// step has the credentials and evidence needed to verify live PR authority.
+function staticGuardEnv() {
+  const env = Object.create(null);
+  if (process.platform === 'win32' && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
+  return env;
+}
+
+function runGuard(directory, env = staticGuardEnv()) {
   const root = fileURLToPath(new URL('../../../../', import.meta.url));
-  const run = spawnSync(process.execPath,
-    ['tools/contracts/scripts/check-ci-policy.mjs', '.github/workflows'],
-    { cwd: root, encoding: 'utf8' });
+  return spawnSync(process.execPath, ['tools/contracts/scripts/check-ci-policy.mjs', directory],
+    { cwd: root, encoding: 'utf8', env });
+}
+
+test('repository CI policy accepts its reviewed metadata guard bytes', () => {
+  const run = runGuard('.github/workflows');
   assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
   assert.match(run.stdout, /public-pr-policy\.yml: accepted pinned protected-base metadata guard/);
+  assert.doesNotMatch(run.stdout, /Verified live PR workflow authority/);
+});
+
+test('static guard rejects a one-byte change to the reviewed workflow', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'guard-drift-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const guard = new URL('../../../../.github/workflows/public-pr-policy.yml', import.meta.url);
+  await writeFile(join(directory, 'public-pr-policy.yml'), (await readFile(guard, 'utf8')) + '\n');
+  const run = runGuard(directory);
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /public-pr-policy\.yml: CI_GUARD_DRIFT\/BR6\.7/);
+});
+
+test('hosted guard still rejects incomplete live authority and fallback', () => {
+  const hosted = { ...staticGuardEnv(), GITHUB_EVENT_NAME: 'pull_request', STOCKSENSE_PR_NUMBER: '74' };
+  for (const [mode, refusal] of [
+    ['owner-authorized-pr-ledger-v1', /IMAGE_LEDGER\/BR6\.7 Independent SBOM source context/],
+    ['protected-main', /CI_WORKFLOW_CHANGE\/BR6\.7 This hosted PR requires explicit live workflow authority/],
+    ['unknown', /PR_AUTH_CONTEXT\/BR6\.7 PR ledger refused: Unknown ledger authority mode/]
+  ]) {
+    const run = runGuard('.github/workflows', { ...hosted, STOCKSENSE_LEDGER_AUTHORITY: mode });
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, refusal);
+  }
 });
 
 test('current clean reports bind revision, toolchain, source and exact bytes', () => {
