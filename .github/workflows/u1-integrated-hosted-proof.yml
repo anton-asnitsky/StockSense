@@ -18,7 +18,7 @@ jobs:
       PROOF_LANE: ${{ matrix.lane }}
       # Frozen production candidate; diagnostic harness is a separate checkout.
       CANDIDATE_READY: 'true'
-      CANDIDATE: 25ce10ee4d7a89c0c3c52931c0b1978f291a1a35
+      CANDIDATE: 5f1e00604f2862221a6bc5c3761fe65f912a0dba
       SDK: mcr.microsoft.com/dotnet/sdk@sha256:d97ec65b2aa644215bf7954983929c7df708af88ee8a96ca4e2cbfc76c7a627d
     steps:
       - name: Check out diagnostic harness
@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           path: candidate
-          ref: 25ce10ee4d7a89c0c3c52931c0b1978f291a1a35
+          ref: 5f1e00604f2862221a6bc5c3761fe65f912a0dba
           fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
@@ -126,7 +126,7 @@ jobs:
           const result=JSON.parse(await fs.readFile(p+'canonical-cli.json'));
           assert.deepEqual(result.coveredBoundaries,ALL_BOUNDARIES);
           assert.deepEqual(result.uncoveredBoundaries,[]); assert.equal(result.releaseReady,false);
-          assert.equal(result.validatedCanonical.length,40); assert.equal(result.fixtureResults.length,315);
+          assert.equal(result.validatedCanonical.length,40); assert.equal(result.fixtureResults.length,355);
           const bundle=verifyPackageBundle(await buildPackageBundle(process.env.PKG));
           const receipt=await validateBundledCandidate(bundle,process.env.ROOT,process.env.STOCKSENSE_STANDARDS_IMAGE);
           assert.equal(receipt.resultDigest,digest(Buffer.from(canonicalJson(result))));
