@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
+import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,12 +35,14 @@ export async function sourceTreeDigest(directory = fileURLToPath(new URL('.', im
   // judged by. Digesting only the sources left that half unguarded: upgrading
   // the AsyncAPI CLI pin changed the validator inside the image while the
   // digest stayed identical, so a stale image would still have been accepted.
-  // Both files sit one level above this directory in the repository and in the
-  // image alike.
-  for (const manifest of ['package.json', 'pnpm-lock.yaml', 'Dockerfile.validator']) {
+  // pnpm applies the workspace's patch before the validator runs.
+  for (const manifest of ['package.json', 'pnpm-lock.yaml', 'Dockerfile.validator',
+    'pnpm-workspace.yaml', 'patches/typescript-json-schema@0.58.1.compatibility.patch']) {
+    const path = join(directory, '..', manifest);
+    if (!(await lstat(path)).isFile()) throw new Error(`Expected regular file: ${manifest}`);
     hash.update(manifest);
     hash.update('\0');
-    hash.update(createHash('sha256').update(await readFile(join(directory, '..', manifest))).digest('hex'));
+    hash.update(createHash('sha256').update(await readFile(path)).digest('hex'));
     hash.update('\n');
   }
   return 'sha256:' + hash.digest('hex');

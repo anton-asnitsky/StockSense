@@ -1,0 +1,20 @@
+diff --git a/dist/typescript-json-schema.js b/dist/typescript-json-schema.js
+index a2a32c9..7357a0e 100644
+--- a/dist/typescript-json-schema.js
++++ b/dist/typescript-json-schema.js
+@@ -1342,13 +1342,13 @@ function exec(filePattern, fullTypeName, args) {
+             onlyIncludeFiles = undefined;
+             if (REGEX_TSCONFIG_NAME.test(path.basename(filePattern))) {
+                 if (args.include && args.include.length > 0) {
+-                    globs = args.include.map(function (f) { return glob.sync(f); });
++                    globs = args.include.map(function (f) { return glob.sync(f).map(function (match) { return match.split(path.sep).join("/"); }).sort(function (a, b) { return a.localeCompare(b, "en"); }); });
+                     onlyIncludeFiles = (_a = []).concat.apply(_a, globs).map(normalizeFileName);
+                 }
+                 program = programFromConfig(filePattern, onlyIncludeFiles);
+             }
+             else {
+-                onlyIncludeFiles = glob.sync(filePattern);
++                onlyIncludeFiles = glob.sync(filePattern).map(function (match) { return match.split(path.sep).join("/"); }).sort(function (a, b) { return a.localeCompare(b, "en"); });
+                 program = getProgramFromFiles(onlyIncludeFiles, {
+                     strictNullChecks: args.strictNullChecks,
+                     esModuleInterop: args.esModuleInterop,
