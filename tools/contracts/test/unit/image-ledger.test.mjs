@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { candidateTreeDigestFromGit, executionFingerprintFromGit,
   fetchImageLedger, readKiotaRuntimeEvidence, verifyBoundImageEvidence, PR_RECEIPT_SCHEMA } from '../../src/image-ledger.mjs';
-import { SCANNERS, sha256 } from '../../src/image-evidence.mjs';
+import { SCANNERS, sha256, normalizeImageScan, retainRawImageScan } from '../../src/image-evidence.mjs';
+import { component, rawProfile } from '../fixtures/kiota-match-identity/profile.mjs';
 import { normalizeKiotaRuntimeManifest } from '../../src/kiota-runtime-manifest.mjs';
 import { fetchPrLedgerAuthority } from '../../src/pr-ledger-authority.mjs';
 import { fixture as prFixture } from '../fixtures/pr-ledger-authority/scenario.mjs';
@@ -314,6 +315,76 @@ const v2Binding = directory => ({ directory, imageIds: { validator: imageId, kio
   executionFingerprint, runtimeManifestDigest, now });
 const otherExecution = 'sha256:' + '8'.repeat(64);
 const otherRuntime = 'sha256:' + '9'.repeat(64);
+
+test('Kiota requires 45 independent v2 decisions and source-bound raw replay', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'kiota-ledger-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { sourceRevision, executionFingerprint: execution, runtimeManifestDigest: runtime,
+    candidateTreeDigest: tree, now: clock } = prFixture().input;
+  const instant = clock();
+  t.mock.timers.enable({ apis: ['Date'], now: instant });
+  await evidenceFiles(directory, [], instant);
+  const path = suffix => join(directory, 'kiota.' + suffix + '.json');
+  const inventory = JSON.parse(await readFile(path('cdx'), 'utf8'));
+  inventory.components.push(component);
+  const bytes = JSON.stringify(inventory);
+  await writeFile(path('cdx'), bytes);
+  const sbomDigest = sha256(bytes);
+  const raw = rawProfile();
+  const pkg = inventory.components[0];
+  for (let i = 0; i < 28; i++) {
+    raw.matches.push({ artifact: { ...pkg, type: 'dotnet' },
+      vulnerability: { id: 'CVE-2026-' + (90000 + i), severity: 'Medium',
+        fix: { state: 'not-fixed', versions: [] } } });
+  }
+  const db = { valid: true, built: instant.toISOString(), schemaVersion: 'v6.1.9',
+    from: 'https://grype.anchore.io/databases/v6/example' };
+  await retainRawImageScan(directory, { name: 'kiota', imageId, sbomDigest,
+    revision: sourceRevision, scanText: JSON.stringify(raw), databaseText: JSON.stringify(db) });
+  const scan = normalizeImageScan(raw, db, 'kiota', imageId, sbomDigest);
+  await writeFile(path('scan'), JSON.stringify(scan));
+  const rows = scan.findings.map(item => {
+    const decision = { ...exception, ...item, image: 'kiota',
+      createdAt: '2026-11-27T00:00:00Z', expiresAt: '2026-11-30T00:00:00Z' };
+    delete decision.fixVersions;
+    return { executionFingerprint: execution, runtimeManifestDigest: runtime, finding: decision };
+  });
+  const ledgerText = JSON.stringify({ schema: 'stocksense-image-exceptions-v2', exceptions: rows.toReversed() });
+  assert.ok(Buffer.byteLength(ledgerText) < 1024 * 1024);
+  const { ledger, authority } = await fetchPrLedgerAuthority(prFixture({ ledgerText }).input);
+  const args = { ...v2Binding(directory), now: instant, expectedRevision: sourceRevision,
+    actualRevision: sourceRevision, executionFingerprint: execution, runtimeManifestDigest: runtime,
+    candidateTreeDigest: tree };
+  const result = await verifyBoundImageEvidence({ ...args, ledger, authority });
+  assert.deepEqual(result.images.map(row => [row.findings, row.disposed]), [[0, 0], [45, 45]]);
+  const check = exceptions => verifyBoundImageEvidence({ ...args, ledger: v2Ledger(exceptions) });
+  const collapsed = new Map(rows.map(row => [JSON.stringify([row.finding.id, row.finding.fixState]), row]));
+  assert.equal(collapsed.size, 35);
+  await assert.rejects(check([...collapsed.values()]), { code: 'IMAGE_EXCEPTION' });
+  await assert.rejects(check(rows.slice(0, -1)), { code: 'IMAGE_FINDINGS' });
+  await assert.rejects(check([...rows, { ...rows[0], executionFingerprint: otherExecution }]),
+    { code: 'IMAGE_EXCEPTION' });
+  await assert.rejects(check(rows.map(row => ({ ...row, runtimeManifestDigest: otherRuntime }))),
+    /no matching execution baseline/);
+  const legacy = { ...v2Ledger([]), schema: 'stocksense-image-exceptions-v1' };
+  await assert.rejects(verifyBoundImageEvidence({ ...args, ledger: legacy }), /qualified matches/);
+  await assert.rejects(verifyBoundImageEvidence({ ...args, ledger: { ...legacy,
+    exceptions: rows.map(row => ({ candidateTreeDigest: tree, finding: row.finding })) } }), /ledger row/);
+
+  // Swapping two valid namespaces keeps the multiset and all decisions intact.
+  // The retained scanner order must still contradict the substituted scan.
+  const swapped = { ...scan, findings: [...scan.findings] };
+  [swapped.findings[0], swapped.findings[1]] = [swapped.findings[1], swapped.findings[0]];
+  await writeFile(path('scan'), JSON.stringify(swapped));
+  await assert.rejects(check(rows), { code: 'IMAGE_RAW' });
+  await writeFile(path('scan'), JSON.stringify(scan));
+  for (const suffix of ['grype-raw', 'grype-db-raw', 'grype-raw-receipt']) {
+    const original = await readFile(path(suffix));
+    await writeFile(path(suffix), '{}');
+    await assert.rejects(check(rows), { code: 'IMAGE_RAW' });
+    await writeFile(path(suffix), original);
+  }
+});
 
 test('v2 selects exactly one of three approved pairs and retains whole-ledger provenance', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'stocksense-ledger-groups-'));
