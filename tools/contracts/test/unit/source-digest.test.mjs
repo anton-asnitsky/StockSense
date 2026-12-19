@@ -12,6 +12,7 @@ async function withTree(files, check) {
   const root = await mkdtemp(join(tmpdir(), 'stocksense-digest-'));
   try {
     await mkdir(join(root, 'src'), { recursive: true });
+    await mkdir(join(root, 'patches'));
     for (const [path, content] of Object.entries(files)) {
       await writeFile(join(root, path), content);
     }
@@ -19,7 +20,10 @@ async function withTree(files, check) {
   } finally { await rm(root, { recursive: true, force: true }); }
 }
 
+const patch = 'patches/typescript-json-schema@0.58.1.compatibility.patch';
 const base = Object.freeze({
+  'pnpm-workspace.yaml': 'packages: [.]\n',
+  [patch]: 'reviewed patch\n',
   'package.json': '{"name":"contracts","dependencies":{"@asyncapi/cli":"6.2.0"}}',
   'pnpm-lock.yaml': "lockfileVersion: '9.0'\n",
   'Dockerfile.validator': 'FROM immutable-runtime@sha256:old\n',
@@ -59,6 +63,21 @@ test('the digest changes for a source edit and for a dependency pin change', asy
   await withTree({ ...base, 'Dockerfile.validator': 'FROM immutable-runtime@sha256:new\n' },
     async src => assert.notEqual(await sourceTreeDigest(src), base64));
 });
+
+for (const input of ['pnpm-workspace.yaml', patch]) {
+  test(`validator image digest requires a regular ${input} and binds its bytes`, async () => {
+    await withTree(base, async src => {
+      const file = join(src, '..', input);
+      const original = await sourceTreeDigest(src);
+      await writeFile(file, 'modified');
+      assert.notEqual(await sourceTreeDigest(src), original);
+      await rm(file);
+      await assert.rejects(sourceTreeDigest(src), { code: 'ENOENT' });
+      await mkdir(file);
+      await assert.rejects(sourceTreeDigest(src), /Expected regular file/);
+    });
+  });
+}
 
 test('a missing dependency manifest fails rather than digesting a partial tree', async () => {
   // Silently skipping an unreadable manifest would reintroduce exactly the
