@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "snapshot": "20261217T180000Z",
+  "tools": {
+    "chisel": {
+      "algorithm": "sha384",
+      "url": "https://github.com/canonical/chisel/releases/download/v1.5.0/chisel_v1.5.0_linux_amd64.tar.gz",
+      "digest": "f8ba3f3d04165b50d91aae7eb3bcaca2a714f1877d2af005989617937cf2e375ab30d4a50b1308263e61a61ecb79de5c"
+    },
+    "slices": {
+      "algorithm": "sha256",
+      "url": "https://codeload.github.com/canonical/chisel-releases/tar.gz/a84c5eb70f22c34212c6582f603467498061c978",
+      "digest": "99f546c8c331d5f41d2d18992e4dedf7ce6077f77a925e28e84fa796ecd4796d"
+    },
+    "wrapper": {
+      "algorithm": "sha256",
+      "url": "https://raw.githubusercontent.com/canonical/rocks-toolbox/06863a443519f644272eddfc45e013de8dbe0cb2/chisel-wrapper",
+      "digest": "94f97c7624fbaf84a747e7456726abaf1b5134e75197cfe6f39bd62406714de4"
+    }
+  },
+  "snapshotInputs": {
+    "dists/noble-security/InRelease": [
+      126127,
+      "72b102a9135213211d63f8e649134e96432db4051e41137ba69cb8a79c94bb05"
+    ],
+    "dists/noble-security/main/binary-amd64/by-hash/SHA256/d2a2e25be3331784bcb31b4904e909cc2dea5bd6cff9cfb33426a5a127a92e83": [
+      1620789,
+      "d2a2e25be3331784bcb31b4904e909cc2dea5bd6cff9cfb33426a5a127a92e83"
+    ],
+    "dists/noble-security/universe/binary-amd64/by-hash/SHA256/145ee5e04a383f3446f3a98c4618054861c4c18db089bc1e84c8c7be4e532b45": [
+      1639187,
+      "145ee5e04a383f3446f3a98c4618054861c4c18db089bc1e84c8c7be4e532b45"
+    ],
+    "dists/noble-updates/InRelease": [
+      126125,
+      "2f84b0de377a459ae724ce69b2be65bd46d68da0baa7ae2f9d4e3276f05b707d"
+    ],
+    "dists/noble-updates/main/binary-amd64/by-hash/SHA256/fb719c5636bf607d0a43d87c4baeebfed690b1d81bc259f6c8c736fabd76eb4f": [
+      1920379,
+      "fb719c5636bf607d0a43d87c4baeebfed690b1d81bc259f6c8c736fabd76eb4f"
+    ],
+    "dists/noble-updates/universe/binary-amd64/by-hash/SHA256/07f34af6d45f31ef9a220156fff09701b24eaa8d45871f0254f8cf682cd424be": [
+      2240207,
+      "07f34af6d45f31ef9a220156fff09701b24eaa8d45871f0254f8cf682cd424be"
+    ],
+    "dists/noble/InRelease": [
+      255850,
+      "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0"
+    ],
+    "dists/noble/main/binary-amd64/by-hash/SHA256/e0d7e4cbb09d2aa7f9e104a1488817417bc9d85f3e5d9a21156a52ec641ae531": [
+      1808488,
+      "e0d7e4cbb09d2aa7f9e104a1488817417bc9d85f3e5d9a21156a52ec641ae531"
+    ],
+    "dists/noble/universe/binary-amd64/by-hash/SHA256/ce57756edcce0a5f7993ceb89057e1510148e04e3b85a066d780e4bc00485c8a": [
+      19315644,
+      "ce57756edcce0a5f7993ceb89057e1510148e04e3b85a066d780e4bc00485c8a"
+    ],
+    "pool/main/b/base-files/base-files_13ubuntu10.5_amd64.deb": [
+      73220,
+      "87e8c41e62f61625fb78a982d0bc0a70f40ef8375bc313b154914d1b3759c823"
+    ],
+    "pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.24.04.1_all.deb": [
+      131432,
+      "6feae1120bdccd6ed2c8895b965f83868e6d9bbe02ea95a37c1546ac86608364"
+    ],
+    "pool/main/g/gcc-14/gcc-14-base_14.2.0-4ubuntu2~24.04.2_amd64.deb": [
+      51148,
+      "321fb3847214e0995bd59b833993bc6295cf9c9019eaeb09d31b540e12c7c69a"
+    ],
+    "pool/main/g/glibc/libc6_2.39-0ubuntu8.13_amd64.deb": [
+      3265412,
+      "e6fe66bfd5bbb40043020611458689937464965f928832128bb952deb6c4e37f"
+    ],
+    "pool/main/g/gcc-14/libgcc-s1_14.2.0-4ubuntu2~24.04.2_amd64.deb": [
+      78378,
+      "7f73898296df2842701361260233d9938c7d3b4a8bbdf358db315ad7f156f193"
+    ],
+    "pool/main/i/icu/libicu74_74.2-1ubuntu3.3_amd64.deb": [
+      10860936,
+      "8f7ffb2b03dbad52edd6244b80ea17a08c6ac72852a0755c799cfa0ad29548d0"
+    ],
+    "pool/main/o/openssl/libssl3t64_3.0.13-0ubuntu3.18_amd64.deb": [
+      1944668,
+      "c2c941886904b537c1ce781eb0f6a4ff212c57daa699a1c721863693422049b9"
+    ],
+    "pool/main/g/gcc-14/libstdc++6_14.2.0-4ubuntu2~24.04.2_amd64.deb": [
+      792116,
+      "6bbdae98df0b6ecaa52f552a6c09669f9b36421fa7f1062b364b08eef4caf82d"
+    ],
+    "pool/main/o/openssl/openssl_3.0.13-0ubuntu3.18_amd64.deb": [
+      1002200,
+      "613feb6d98ad1d1b11738063dd075c4d1695295f4fe62e6b28ea020bedb534cd"
+    ],
+    "pool/main/t/tzdata/tzdata_2026f-0ubuntu0.24.04.1_all.deb": [
+      283204,
+      "9e6592d18ebbe2ac04f931089bb1d01836fc9702eb2514e3ad4a65eac5b50ca3"
+    ],
+    "pool/main/t/tzdata/tzdata-legacy_2026f-0ubuntu0.24.04.1_all.deb": [
+      95298,
+      "104f558c93c59c221c2ea5543f9bf9f36ac55f9062e84f299dac1be9ec70a011"
+    ]
+  },
+  "packages": [
+    {
+      "package": "base-files",
+      "version": "13ubuntu10.5",
+      "architecture": "amd64",
+      "source": "base-files",
+      "path": "pool/main/b/base-files/base-files_13ubuntu10.5_amd64.deb",
+      "bytes": 73220,
+      "sha256": "87e8c41e62f61625fb78a982d0bc0a70f40ef8375bc313b154914d1b3759c823"
+    },
+    {
+      "package": "ca-certificates",
+      "version": "20261130ubuntu0.24.04.1",
+      "architecture": "all",
+      "source": "ca-certificates",
+      "path": "pool/main/c/ca-certificates/ca-certificates_20261130ubuntu0.24.04.1_all.deb",
+      "bytes": 131432,
+      "sha256": "6feae1120bdccd6ed2c8895b965f83868e6d9bbe02ea95a37c1546ac86608364"
+    },
+    {
+      "package": "gcc-14-base",
+      "version": "14.2.0-4ubuntu2~24.04.2",
+      "architecture": "amd64",
+      "source": "gcc-14",
+      "path": "pool/main/g/gcc-14/gcc-14-base_14.2.0-4ubuntu2~24.04.2_amd64.deb",
+      "bytes": 51148,
+      "sha256": "321fb3847214e0995bd59b833993bc6295cf9c9019eaeb09d31b540e12c7c69a"
+    },
+    {
+      "package": "libc6",
+      "version": "2.39-0ubuntu8.13",
+      "architecture": "amd64",
+      "source": "glibc",
+      "path": "pool/main/g/glibc/libc6_2.39-0ubuntu8.13_amd64.deb",
+      "bytes": 3265412,
+      "sha256": "e6fe66bfd5bbb40043020611458689937464965f928832128bb952deb6c4e37f"
+    },
+    {
+      "package": "libgcc-s1",
+      "version": "14.2.0-4ubuntu2~24.04.2",
+      "architecture": "amd64",
+      "source": "gcc-14",
+      "path": "pool/main/g/gcc-14/libgcc-s1_14.2.0-4ubuntu2~24.04.2_amd64.deb",
+      "bytes": 78378,
+      "sha256": "7f73898296df2842701361260233d9938c7d3b4a8bbdf358db315ad7f156f193"
+    },
+    {
+      "package": "libicu74",
+      "version": "74.2-1ubuntu3.3",
+      "architecture": "amd64",
+      "source": "icu",
+      "path": "pool/main/i/icu/libicu74_74.2-1ubuntu3.3_amd64.deb",
+      "bytes": 10860936,
+      "sha256": "8f7ffb2b03dbad52edd6244b80ea17a08c6ac72852a0755c799cfa0ad29548d0"
+    },
+    {
+      "package": "libssl3t64",
+      "version": "3.0.13-0ubuntu3.18",
+      "architecture": "amd64",
+      "source": "openssl",
+      "path": "pool/main/o/openssl/libssl3t64_3.0.13-0ubuntu3.18_amd64.deb",
+      "bytes": 1944668,
+      "sha256": "c2c941886904b537c1ce781eb0f6a4ff212c57daa699a1c721863693422049b9"
+    },
+    {
+      "package": "libstdc++6",
+      "version": "14.2.0-4ubuntu2~24.04.2",
+      "architecture": "amd64",
+      "source": "gcc-14",
+      "path": "pool/main/g/gcc-14/libstdc++6_14.2.0-4ubuntu2~24.04.2_amd64.deb",
+      "bytes": 792116,
+      "sha256": "6bbdae98df0b6ecaa52f552a6c09669f9b36421fa7f1062b364b08eef4caf82d"
+    },
+    {
+      "package": "openssl",
+      "version": "3.0.13-0ubuntu3.18",
+      "architecture": "amd64",
+      "source": "openssl",
+      "path": "pool/main/o/openssl/openssl_3.0.13-0ubuntu3.18_amd64.deb",
+      "bytes": 1002200,
+      "sha256": "613feb6d98ad1d1b11738063dd075c4d1695295f4fe62e6b28ea020bedb534cd"
+    },
+    {
+      "package": "tzdata",
+      "version": "2026f-0ubuntu0.24.04.1",
+      "architecture": "all",
+      "source": "tzdata",
+      "path": "pool/main/t/tzdata/tzdata_2026f-0ubuntu0.24.04.1_all.deb",
+      "bytes": 283204,
+      "sha256": "9e6592d18ebbe2ac04f931089bb1d01836fc9702eb2514e3ad4a65eac5b50ca3"
+    },
+    {
+      "package": "tzdata-legacy",
+      "version": "2026f-0ubuntu0.24.04.1",
+      "architecture": "all",
+      "source": "tzdata",
+      "path": "pool/main/t/tzdata/tzdata-legacy_2026f-0ubuntu0.24.04.1_all.deb",
+      "bytes": 95298,
+      "sha256": "104f558c93c59c221c2ea5543f9bf9f36ac55f9062e84f299dac1be9ec70a011"
+    }
+  ]
+}

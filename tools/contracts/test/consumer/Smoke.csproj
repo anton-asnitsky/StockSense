@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <RunAnalyzers>false</RunAnalyzers>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="dotnet-client/**/*.cs" />
+    <PackageReference Include="Microsoft.Kiota.Abstractions" Version="[2.2.0]" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Json" Version="[2.2.0]" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Text" Version="[2.2.0]" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Form" Version="[2.2.0]" />
+    <PackageReference Include="Microsoft.Kiota.Serialization.Multipart" Version="[2.2.0]" />
+  </ItemGroup>
+  <Target Name="RecordInputs" BeforeTargets="CoreCompile">
+    <WriteLinesToFile File="inputs.txt" Lines="@(Compile)" Overwrite="true" />
+  </Target>
+</Project>
