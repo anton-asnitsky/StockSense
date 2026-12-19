@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { ContractError } from './package-loader.mjs';
 
 // Linux/amd64 is the hosted ubuntu-24.04 runner architecture. These are OCI
@@ -44,7 +45,9 @@ export async function retainRawImageScan(directory, { name, imageId, sbomDigest,
   return receipt;
 }
 
-export async function verifyRawImageScan(directory, { name, imageId, sbomDigest, revision }) {
+/** @param {{name: string, imageId: string, sbomDigest: string, revision: string, scanDigest?: string}} binding */
+export async function verifyRawImageScan(directory, binding) {
+  const { name, imageId, sbomDigest, revision, scanDigest } = binding;
   if (!IMAGE_NAMES.includes(name) || !HEX.test(imageId ?? '') ||
       !HEX.test(sbomDigest ?? '') || !/^[0-9a-f]{40}$/.test(revision ?? '')) {
     fail('IMAGE_RAW', 'Raw image scan binding is incomplete');
@@ -67,7 +70,117 @@ export async function verifyRawImageScan(directory, { name, imageId, sbomDigest,
       scanBytes.length > 64 * 1024 * 1024 || databaseBytes.length > 1024 * 1024) {
     fail('IMAGE_RAW', 'Raw image scan does not match its source-bound receipt');
   }
+  let normalized, raw, db;
+  try {
+    const bytes = await readFile(join(directory, `${name}.scan.json`));
+    if (scanDigest !== undefined && digest(bytes) !== scanDigest) {
+      fail('IMAGE_RAW', 'Inspected scan changed before raw verification');
+    }
+    normalized = JSON.parse(bytes.toString('utf8'));
+    raw = JSON.parse(scanBytes.toString('utf8'));
+    db = JSON.parse(databaseBytes.toString('utf8'));
+  } catch { fail('IMAGE_RAW', 'Retained image scan reports are missing or malformed'); }
+  if (!isDeepStrictEqual(normalized, normalizeImageScan(raw, db, name, imageId, sbomDigest))) {
+    fail('IMAGE_RAW', 'Normalized image scan differs from the source-bound raw evidence');
+  }
   return receipt;
+}
+
+// Syft identifies one source package. Grype searches several release namespaces
+// for it. A search namespace identifies evidence, never an applicability decision.
+const GCC_VERSION = '14.2.0-4ubuntu2~24.04.2';
+const GCC_PURL = `pkg:deb/ubuntu/gcc-14@${GCC_VERSION}?distro=ubuntu`;
+const GCC_REF = GCC_PURL + '&package-id=98b235bf49a4d25e';
+const NOBLE = 'ubuntu:distro:ubuntu:24.04';
+const FIX_RELEASE = 'ubuntu:distro:ubuntu:26.04';
+const GCC_FIX = '14.3.0-14ubuntu1.1';
+const GCC_PROFILE = new Map();
+for (const id of ['CVE-2026-114690', 'CVE-2026-114691', 'CVE-2026-115455',
+  'CVE-2026-115456', 'CVE-2026-125709', 'CVE-2026-102010']) {
+  for (const namespace of [NOBLE, FIX_RELEASE, 'ubuntu:distro:ubuntu:26.10']) {
+    if (id === 'CVE-2026-102010' && namespace === NOBLE) continue;
+    const fixed = id === 'CVE-2026-102010' && namespace === FIX_RELEASE;
+    GCC_PROFILE.set(JSON.stringify([id, namespace]), {
+      artifactId: GCC_REF, reportedNamespace: NOBLE, searchedNamespace: namespace,
+      versionConstraint: fixed ? `< ${GCC_FIX} (deb)` : 'none (unknown)',
+      fixVersions: fixed ? [GCC_FIX] : []
+    });
+  }
+}
+
+const reservedGcc = (name, purl, ref) =>
+  name === 'gcc-14' || purl === GCC_PURL || ref === GCC_REF;
+
+function rawContext(match) {
+  const { artifact, vulnerability, matchDetails } = match;
+  if (!reservedGcc(artifact?.name, artifact?.purl, artifact?.id)) return {};
+  const detail = matchDetails?.[0];
+  const namespace = detail?.searchedBy?.namespace;
+  const fixed = vulnerability?.fix?.state === 'fixed';
+  const expectedDetail = {
+    type: 'exact-direct-match', matcher: 'dpkg-matcher',
+    searchedBy: { distro: { type: 'ubuntu', version: '' },
+      package: { name: 'gcc-14', version: GCC_VERSION }, namespace },
+    found: { vulnerabilityID: vulnerability?.id, versionConstraint: detail?.found?.versionConstraint },
+    ...(fixed ? { fix: { suggestedVersion: GCC_FIX } } : {})
+  };
+  const expectedFix = fixed
+    ? { versions: [GCC_FIX], state: 'fixed',
+      available: [{ version: GCC_FIX, date: '2026-12-11', kind: 'advisory' }] }
+    : { versions: [], state: 'not-fixed' };
+  if (!isDeepStrictEqual(matchDetails, [expectedDetail]) ||
+      !isDeepStrictEqual(vulnerability?.fix, expectedFix)) {
+    fail('IMAGE_SCAN', 'Kiota gcc-14 raw match details or fix metadata changed');
+  }
+  return { matchContext: { artifactId: artifact.id, reportedNamespace: vulnerability.namespace,
+    searchedNamespace: namespace, versionConstraint: detail.found.versionConstraint,
+    fixVersions: [...vulnerability.fix.versions] } };
+}
+
+// A subset, repeated namespace or changed fix requires fresh review. The same
+// checks apply independently to each execution/runtime group in the ledger.
+function checkGccProfile(rows, image, exceptions = false) {
+  const code = exceptions ? 'IMAGE_EXCEPTION' : 'IMAGE_SCAN';
+  const seen = new Set();
+  for (const row of rows) {
+    const context = row.matchContext;
+    if (!reservedGcc(row.package, row.purl, context?.artifactId) && !Object.hasOwn(row, 'matchContext')) continue;
+    const key = JSON.stringify([row.id, context?.searchedNamespace]);
+    const expected = GCC_PROFILE.get(key);
+    if ((exceptions ? row.image : image) !== 'kiota' || row.package !== 'gcc-14' ||
+        row.type !== 'deb' || row.version !== GCC_VERSION || row.purl !== GCC_PURL ||
+        row.severity !== 'Medium' || !expected || !isDeepStrictEqual(context, expected) ||
+        row.fixState !== (expected.fixVersions.length ? 'fixed' : 'not-fixed') ||
+        (!exceptions && !isDeepStrictEqual(row.fixVersions, expected.fixVersions)) || seen.has(key)) {
+      fail(code, 'Kiota gcc-14 match identity is ambiguous or differs from the reviewed profile');
+    }
+    seen.add(key);
+  }
+  if (seen.size && seen.size !== GCC_PROFILE.size) fail(code, 'Incomplete Kiota gcc-14 match profile');
+}
+
+export function normalizeImageScan(raw, db, name, imageId, sbomDigest) {
+  if (!Array.isArray(raw?.matches) || (raw.ignoredMatches !== undefined &&
+      (!Array.isArray(raw.ignoredMatches) || raw.ignoredMatches.length !== 0))) {
+    fail('IMAGE_SCAN', 'Grype scan returned incomplete or suppressed matches');
+  }
+  const report = { schema: 'stocksense-image-scan-v2', image: name, imageId, sbomDigest,
+    scanner: SCANNERS.grype, status: 'completed',
+    database: { built: db.built, source: db.from, schemaVersion: db.schemaVersion,
+      status: db.valid === true && !db.error ? 'valid' : 'invalid' },
+    findings: raw.matches.map(match => ({ id: match.vulnerability?.id,
+      severity: match.vulnerability?.severity, package: match.artifact?.name,
+      version: match.artifact?.version, type: match.artifact?.type,
+      purl: match.artifact?.purl ?? null,
+      // Grype reports some unresolved CPE matches with an explicit empty state.
+      // Preserve them as unknown; missing/malformed fix metadata still fails
+      // inspection, and unknown remains ineligible for disposition.
+      fixState: match.vulnerability?.fix?.state === '' &&
+        Array.isArray(match.vulnerability.fix.versions) && match.vulnerability.fix.versions.length === 0
+        ? 'unknown' : match.vulnerability?.fix?.state,
+      fixVersions: match.vulnerability?.fix?.versions, ...rawContext(match) })) };
+  checkGccProfile(report.findings, name);
+  return report;
 }
 const exactText = (value, limit = 512) => typeof value === 'string' && value.length > 0 &&
   value.length <= limit && value === value.trim() && !/[\x00-\x1f\x7f*]/.test(value);
@@ -81,7 +194,14 @@ function purlMatches(record) {
   const match = PURL.exec(record.purl);
   if (!match) return false;
   const [, type, path, qualifiers, subpath] = match;
-  if ({ deb: 'deb', npm: 'npm', dotnet: 'nuget' }[record.type] !== type) return false;
+  // Only the observed Node binary identity is supported, with one canonical
+  // spelling. Do not admit arbitrary generic packages, namespaces or aliases.
+  if (record.type === 'binary') {
+    return type === 'generic' && record.package === 'node' &&
+      /^\d+\.\d+\.\d+$/.test(record.version) &&
+      record.purl === `pkg:generic/node@${record.version}`;
+  }
+  if ({ apk: 'apk', deb: 'deb', npm: 'npm', dotnet: 'nuget' }[record.type] !== type) return false;
   const versionAt = path.lastIndexOf('@');
   if (versionAt < 1 || versionAt === path.length - 1) return false;
   try {
@@ -95,6 +215,7 @@ function purlMatches(record) {
       ? segments.join('/') : (segments.at(-1) ?? '');
     if (type === 'npm' && segments.length !== (segments[0].startsWith('@') ? 2 : 1)) return false;
     if (type === 'nuget' && segments.length !== 1) return false;
+    if (type === 'apk' && segments.length !== 2) return false;
     const agrees = type === 'nuget'
       ? packageName.toLowerCase() === record.package.toLowerCase()
       : packageName === record.package;
@@ -104,8 +225,14 @@ function purlMatches(record) {
     throw error;
   }
 }
-const identity = (record, image) => JSON.stringify([record.id, image, record.package,
-  record.version, record.type, record.purl, record.fixState, record.severity]);
+function identity(record, image) {
+  const key = [record.id, image, record.package, record.version, record.type,
+    record.purl, record.fixState, record.severity];
+  const context = record.matchContext;
+  if (context) key.push(context.artifactId, context.reportedNamespace,
+    context.searchedNamespace, context.versionConstraint, context.fixVersions);
+  return JSON.stringify(key);
+}
 
 function utcTime(value) {
   if (typeof value !== 'string' || !UTC.test(value)) return NaN;
@@ -113,6 +240,48 @@ function utcTime(value) {
   if (!Number.isFinite(time)) return NaN;
   const canonical = new Date(time).toISOString();
   return canonical === value || canonical.replace('.000Z', 'Z') === value ? time : NaN;
+}
+
+/** Validate one baseline's records without inventing a scan for another baseline.
+ * The returned identities are not approval evidence; current scans must still match.
+ * @param {{now?: Date}} [options]
+ */
+export function validateImageExceptions(exceptions, options = {}) {
+  const { now = new Date() } = options;
+  if (!Array.isArray(exceptions) || !(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    fail('IMAGE_EXCEPTION', 'Image disposition input is invalid');
+  }
+  const identities = new Set();
+  for (const exception of exceptions) {
+    if (!exception || typeof exception !== 'object' || Array.isArray(exception) ||
+        Object.keys(exception).length !== EXCEPTION_FIELDS.size + Number(Object.hasOwn(exception, 'matchContext')) ||
+        Object.keys(exception).some(field => field !== 'matchContext' && !EXCEPTION_FIELDS.has(field)) ||
+        !ADVISORY.test(exception.id ?? '') || !IMAGE_NAMES.includes(exception.image) ||
+        !exactIdentityText(exception.package, 256) || !exactIdentityText(exception.version, 256) ||
+        !exactIdentityText(exception.type, 128) || !purlMatches(exception) ||
+        !['Negligible', 'Low', 'Medium', 'High', 'Critical'].includes(exception.severity) ||
+        !['fixed', 'not-fixed', 'wont-fix'].includes(exception.fixState) ||
+        ['owner', 'rationale', 'compensatingControl', 'approvalReference']
+          .some(field => !exactText(exception[field]))) {
+      fail('IMAGE_EXCEPTION', 'Image exception is malformed or broad');
+    }
+    const created = utcTime(exception.createdAt);
+    const expires = utcTime(exception.expiresAt);
+    if (!Number.isFinite(created) || !Number.isFinite(expires) ||
+        created > now.getTime() || expires <= now.getTime() || created >= expires) {
+      fail('IMAGE_EXCEPTION', 'Image exception is future, expired or has invalid times');
+    }
+    if (exception.fixState === 'fixed' && ['High', 'Critical'].includes(exception.severity)) {
+      fail('IMAGE_FINDINGS', 'A fixed High or Critical image finding blocks the gate');
+    }
+    const key = identity(exception, exception.image);
+    if (identities.has(key)) {
+      fail('IMAGE_EXCEPTION', 'Image exception is unmatched or duplicates a disposition');
+    }
+    identities.add(key);
+  }
+  checkGccProfile(exceptions, undefined, true);
+  return identities;
 }
 
 /** Validate current scan findings against candidate records; approval provenance is caller-owned.
@@ -140,31 +309,11 @@ export function verifyImageDispositions(report, exceptions, options = {}) {
       fail('IMAGE_FINDINGS', 'A fixed High or Critical image finding blocks the gate');
     }
   }
-  const disposed = new Set();
-  for (const exception of exceptions) {
-    if (!exception || typeof exception !== 'object' || Array.isArray(exception) ||
-        Object.keys(exception).length !== EXCEPTION_FIELDS.size ||
-        Object.keys(exception).some(field => !EXCEPTION_FIELDS.has(field)) ||
-        !ADVISORY.test(exception.id ?? '') || !IMAGE_NAMES.includes(exception.image) ||
-        !exactIdentityText(exception.package, 256) || !exactIdentityText(exception.version, 256) ||
-        !exactIdentityText(exception.type, 128) || !purlMatches(exception) ||
-        !['Negligible', 'Low', 'Medium', 'High', 'Critical'].includes(exception.severity) ||
-        !['fixed', 'not-fixed', 'wont-fix'].includes(exception.fixState) ||
-        ['owner', 'rationale', 'compensatingControl', 'approvalReference']
-          .some(field => !exactText(exception[field]))) {
-      fail('IMAGE_EXCEPTION', 'Image exception is malformed or broad');
-    }
-    const created = utcTime(exception.createdAt);
-    const expires = utcTime(exception.expiresAt);
-    if (!Number.isFinite(created) || !Number.isFinite(expires) ||
-        created > now.getTime() || expires <= now.getTime() || created >= expires) {
-      fail('IMAGE_EXCEPTION', 'Image exception is future, expired or has invalid times');
-    }
-    const key = identity(exception, exception.image);
-    if (!current.has(key) || disposed.has(key)) {
+  const disposed = validateImageExceptions(exceptions, { now });
+  for (const key of disposed) {
+    if (!current.has(key)) {
       fail('IMAGE_EXCEPTION', 'Image exception is unmatched or duplicates a disposition');
     }
-    disposed.add(key);
   }
   if (disposed.size !== current.size) {
     fail('IMAGE_FINDINGS', 'Current image findings lack a permitted disposition');
@@ -216,6 +365,7 @@ export function inspectImageScan(report, name, imageId, sbomDigest, now = new Da
       fail('IMAGE_SCAN', `${name} scan has an incomplete finding`);
     }
   }
+  checkGccProfile(report.findings, name);
   return report.findings;
 }
 
@@ -237,6 +387,26 @@ export async function readImageEvidence(directory, imageIds, { requireClean = tr
     const packages = inspectImageSbom(sbom, name, imageId);
     const sbomDigest = digest(sbomBytes);
     const findings = inspectImageScan(scan, name, imageId, sbomDigest);
+    const gcc = sbom.components.filter(c => reservedGcc(c.name, c.purl, c['bom-ref']));
+    const qualified = findings.some(finding => Object.hasOwn(finding, 'matchContext'));
+    if (gcc.length || qualified) {
+      if (name !== 'kiota' || gcc.length !== 1 || gcc[0].name !== 'gcc-14' ||
+          gcc[0].version !== GCC_VERSION || gcc[0].purl !== GCC_PURL || gcc[0]['bom-ref'] !== GCC_REF) {
+        fail('IMAGE_SBOM', 'Kiota gcc-14 requires a unique exact inventory component');
+      }
+      if (!qualified) fail('IMAGE_SCAN', 'Kiota gcc-14 inventory lacks its required matches');
+    }
+    const inventory = new Set(packages.map(component => JSON.stringify([component.purl, component.version])));
+    if (findings.some(finding => !inventory.has(JSON.stringify([finding.purl, finding.version])))) {
+      fail('IMAGE_SBOM', `${name} finding is absent from its bound image inventory`);
+    }
+    for (const finding of findings.filter(finding => finding.type === 'binary')) {
+      const matches = packages.filter(component => component.purl === finding.purl);
+      if (matches.length !== 1 || matches[0].name !== finding.package ||
+          matches[0].version !== finding.version) {
+        fail('IMAGE_SBOM', `${name} binary finding has no unique exact inventory identity`);
+      }
+    }
     records.push({ name, imageId, sbomDigest, scanDigest: digest(scanBytes), packages: packages.length,
       findings: findings.length });
     for (const component of sbom.components) {
