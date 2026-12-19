@@ -1,0 +1,842 @@
+{
+  "trusted": [
+    {
+      "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+      "with": {
+        "ref": "${{ github.sha }}",
+        "persist-credentials": false,
+        "fetch-depth": 0
+      }
+    },
+    {
+      "name": "Verify diagnostic source",
+      "run": "test \"$(git rev-parse HEAD)\" = \"$GITHUB_SHA\""
+    },
+    {
+      "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+      "with": {
+        "node-version": "24.24.0",
+        "package-manager-cache": false
+      }
+    }
+  ],
+  "jobs": {
+    "quality": {
+      "name": "P__PR__ quality",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "__MERGE__",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "name": "Verify merge identity and ordered parents",
+          "run": "set -euo pipefail\ntest \"$(git show -s --format='%H %T %P' HEAD)\" = '__MERGE__ __TREE__ __BASE__ __HEAD__'\n"
+        },
+        {
+          "uses": "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1",
+          "with": {
+            "version": "11.25.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "name": "Install frozen dependencies",
+          "id": "install",
+          "run": "set -euo pipefail\ntest \"$(node -v)\" = 'v24.24.0'\ntest \"$(pnpm -v)\" = '11.25.0'\npnpm --dir tools/contracts install --frozen-lockfile\n"
+        },
+        {
+          "name": "Lint",
+          "run": "pnpm --dir tools/contracts lint"
+        },
+        {
+          "name": "Type check",
+          "run": "pnpm --dir tools/contracts type-check"
+        }
+      ]
+    },
+    "unit": {
+      "name": "P__PR__ unit",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "${{ github.sha }}",
+            "path": "harness",
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "__MERGE__",
+            "persist-credentials": false,
+            "fetch-depth": 0,
+            "path": "candidate"
+          }
+        },
+        {
+          "name": "Verify merge identity and ordered parents",
+          "run": "set -euo pipefail\ntest \"$(git show -s --format='%H %T %P' HEAD)\" = '__MERGE__ __TREE__ __BASE__ __HEAD__'\n"
+        },
+        {
+          "uses": "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1",
+          "with": {
+            "version": "11.25.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "name": "Install frozen dependencies",
+          "id": "install",
+          "run": "set -euo pipefail\ntest \"$(node -v)\" = 'v24.24.0'\ntest \"$(pnpm -v)\" = '11.25.0'\npnpm --dir tools/contracts install --frozen-lockfile\n"
+        }
+      ],
+      "defaults": {
+        "run": {
+          "shell": "bash",
+          "working-directory": "candidate"
+        }
+      }
+    },
+    "security": {
+      "name": "P__PR__ security",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "__MERGE__",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "name": "Verify merge identity and ordered parents",
+          "run": "set -euo pipefail\ntest \"$(git show -s --format='%H %T %P' HEAD)\" = '__MERGE__ __TREE__ __BASE__ __HEAD__'\n"
+        },
+        {
+          "uses": "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1",
+          "with": {
+            "version": "11.25.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "name": "Install frozen dependencies",
+          "id": "install",
+          "run": "set -euo pipefail\ntest \"$(node -v)\" = 'v24.24.0'\ntest \"$(pnpm -v)\" = '11.25.0'\npnpm --dir tools/contracts install --frozen-lockfile\n"
+        },
+        {
+          "name": "Secret scan",
+          "run": "node tools/contracts/scripts/security-reports.mjs secret-scan"
+        },
+        {
+          "name": "Dependency audit",
+          "if": "${{ !cancelled() && steps.install.outcome == 'success' }}",
+          "run": "node tools/contracts/scripts/security-reports.mjs vulnerability-scan"
+        },
+        {
+          "name": "Retain sanitized reports",
+          "if": "${{ !cancelled() && steps.install.outcome == 'success' }}",
+          "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "with": {
+            "name": "security-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "tools/contracts/dist/security-reports/*.json",
+            "retention-days": 30,
+            "if-no-files-found": "error"
+          }
+        },
+        {
+          "name": "Verify both reports against this checkout",
+          "if": "${{ !cancelled() && steps.install.outcome == 'success' }}",
+          "run": "node tools/contracts/scripts/security-reports.mjs verify"
+        }
+      ]
+    },
+    "compat": {
+      "name": "P__PR__ Bolt compatibility",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "permissions": {
+        "contents": "read"
+      },
+      "defaults": {
+        "run": {
+          "shell": "bash",
+          "working-directory": "candidate"
+        }
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "path": "candidate",
+            "ref": "__MERGE__",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = '__MERGE__'\ntest \"$(git show -s --format=%P HEAD)\" = '__BASE__ __HEAD__'\n"
+        },
+        {
+          "uses": "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1",
+          "with": {
+            "version": "11.25.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "run": "pnpm --dir tools/contracts install --frozen-lockfile"
+        },
+        {
+          "run": "pnpm --dir tools/contracts setup:oasdiff"
+        },
+        {
+          "name": "Compare against exact Bolt baseline with base approvals",
+          "run": "baseline=__BASE__\napproval_path=contracts/compatibility/approvals.json\nmkdir -p tools/contracts/dist\nif git cat-file -e \"$baseline:$approval_path\" 2>/dev/null; then\n  git show \"$baseline:$approval_path\" > tools/contracts/dist/baseline-approvals.json\n  git rev-parse \"$baseline:$approval_path\" | tee tools/contracts/dist/integration-compatibility.txt\nelse\n  printf '{}\\n' > tools/contracts/dist/baseline-approvals.json\n  echo 'approvals blob absent at integration base' | tee tools/contracts/dist/integration-compatibility.txt\nfi\nnode tools/contracts/scripts/assess-baseline.mjs \"$baseline\" --require-assessment \\\n  --approvals-file tools/contracts/dist/baseline-approvals.json 2>&1 |\n  tee -a tools/contracts/dist/integration-compatibility.txt\n"
+        },
+        {
+          "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "if": "always()",
+          "with": {
+            "name": "compatibility-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "candidate/tools/contracts/dist/integration-compatibility.txt",
+            "if-no-files-found": "error",
+            "retention-days": 30
+          }
+        }
+      ]
+    },
+    "canonical": {
+      "name": "P__PR__ C01-C27 validation",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "permissions": {
+        "contents": "read"
+      },
+      "needs": [
+        "build_p__PR__"
+      ],
+      "defaults": {
+        "run": {
+          "shell": "bash",
+          "working-directory": "candidate"
+        }
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "path": "candidate",
+            "ref": "__MERGE__",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = '__MERGE__'\ntest \"$(git show -s --format=%P HEAD)\" = '__BASE__ __HEAD__'\n"
+        },
+        {
+          "uses": "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1",
+          "with": {
+            "version": "11.25.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "uses": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "with": {
+            "name": "images-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "images"
+          }
+        },
+        {
+          "name": "Check image identities before running tests",
+          "run": "for image in standards kiota; do\n  id=\"$(cat \"../images/$image.id\")\"\n  [[ \"$id\" =~ ^sha256:[0-9a-f]{64}$ ]]\n  docker load -i \"../images/$image.tar\"\n  test \"$(docker image inspect --format '{{.Id}}' \"$id\")\" = \"$id\"\n  echo \"STOCKSENSE_${image^^}_IMAGE=$id\" >> \"$GITHUB_ENV\"\ndone\n"
+        },
+        {
+          "run": "pnpm --dir tools/contracts install --frozen-lockfile"
+        },
+        {
+          "run": "pnpm --dir tools/contracts package:full"
+        }
+      ]
+    },
+    "consumers": {
+      "name": "P__PR__ Generated consumers",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "permissions": {
+        "contents": "read"
+      },
+      "defaults": {
+        "run": {
+          "shell": "bash",
+          "working-directory": "candidate"
+        }
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "path": "candidate",
+            "ref": "__MERGE__",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = '__MERGE__'\ntest \"$(git show -s --format=%P HEAD)\" = '__BASE__ __HEAD__'\n"
+        },
+        {
+          "uses": "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1",
+          "with": {
+            "version": "11.25.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "run": "pnpm --dir tools/contracts install --frozen-lockfile"
+        },
+        {
+          "name": "Restore pinned local generator",
+          "run": "echo \"STOCKSENSE_DOTNET_PATH=$(command -v dotnet)\" >> \"$GITHUB_ENV\"\ndotnet tool restore --tool-manifest .config/dotnet-tools.json\ndotnet tool run kiota -- --version | grep -E '^1\\.38\\.0([^0-9]|$)'\n"
+        },
+        {
+          "name": "Regenerate and bind outputs to pinned manifests",
+          "run": "node --input-type=module <<'NODE'\nimport { readFile, mkdir } from 'node:fs/promises'\nimport { resolve } from 'node:path'\nimport { createPinnedGeneratorRunner } from './tools/contracts/src/generators.mjs'\nimport { assertGenerationProfile, normalizeGeneratedConsumer, digestDirectory, assertNoDrift } from './tools/contracts/src/generation.mjs'\nconst profile = assertGenerationProfile(JSON.parse(await readFile('contracts/samples/walking-skeleton/governance/generation-profile.json', 'utf8')))\nconst generate = createPinnedGeneratorRunner(process.cwd())\nlet files = 0\nfor (const consumer of profile.consumers) {\n  const dir = resolve(process.env.RUNNER_TEMP, consumer.generator)\n  await mkdir(dir)\n  generate(consumer, dir)\n  await normalizeGeneratedConsumer(consumer, dir)\n  const outputs = await digestDirectory(dir)\n  assertNoDrift(consumer.expectedOutputs, outputs, consumer.consumerId)\n  files += Object.keys(outputs).length\n}\nif (files !== 107 || profile.consumers.length !== 3) throw Error('Unexpected consumer scope')\nNODE\n"
+        },
+        {
+          "name": "Compile browser and messaging consumers",
+          "run": "tools/contracts/node_modules/.bin/tsc --noEmit --strict --target es2022 \\\n  \"$RUNNER_TEMP/openapi-typescript/browser-api.d.ts\" \"$RUNNER_TEMP/modelina/message-models/\"*.ts\n"
+        },
+        {
+          "name": "Locked restore and offline typed C# smoke",
+          "env": {
+            "SDK_IMAGE": "mcr.microsoft.com/dotnet/sdk@sha256:d97ec65b2aa644215bf7954983929c7df708af88ee8a96ca4e2cbfc76c7a627d"
+          },
+          "run": "set -euo pipefail\nwork=$(mktemp -d)\ncp tools/contracts/test/consumer/{Program.cs,Smoke.csproj,NuGet.Config,global.json,packages.lock.json} \"$work/\"\ncp -R \"$RUNNER_TEMP/kiota/dotnet-client\" \"$work/\"\ncp contracts/samples/walking-skeleton/governance/generation-profile.json \"$work/\"\ncd \"$work\"\ndocker pull \"$SDK_IMAGE\"\ndocker image inspect \"$SDK_IMAGE\" --format '{{.Id}}'\nsdk=(docker run --rm --user \"$(id -u):$(id -g)\" --cap-drop ALL --security-opt no-new-privileges --mount \"type=bind,source=$work,target=/proof\" -w /proof -e HOME=/tmp -e NUGET_PACKAGES=/proof/packages -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 -e DOTNET_NUGET_SIGNATURE_VERIFICATION=true)\ntest \"$(\"${sdk[@]}\" --network none \"$SDK_IMAGE\" dotnet --version)\" = 10.0.405\n\"${sdk[@]}\" \"$SDK_IMAGE\" dotnet restore Smoke.csproj --locked-mode --configfile NuGet.Config --no-http-cache\n\"${sdk[@]}\" \"$SDK_IMAGE\" sh -ec 'dotnet nuget verify --all packages/*/*/*.nupkg'\npython3 - <<'PY'\nimport json, hashlib, pathlib, zipfile, re\nP = pathlib.Path\ngraph = json.loads(P(\"packages.lock.json\").read_bytes())[\"dependencies\"][\"net10.0\"]\nassert len(graph)==7\nfor name, dep in graph.items():\n    version = dep[\"resolved\"]\n    package = P(\"packages\",name.lower(),version,name.lower()+\".\"+version+\".nupkg\")\n    with zipfile.ZipFile(package) as z:\n        assert \".signature.p7s\" in z.namelist()\n        assert not any(re.search(r\"(^|/)(analyzers|build\\w*|tools)/|\\.(props|targets)$\",path,re.I) for path in z.namelist())\n    print(name, version, dep[\"contentHash\"], hashlib.sha256(package.read_bytes()).hexdigest())\nprofile=json.loads(P(\"generation-profile.json\").read_bytes())\n[client]=[x for x in profile[\"consumers\"] if x[\"consumerId\"]==\"dotnet-operations-client\"]\nexpected={p:d for p,d in client[\"expectedOutputs\"].items() if p.endswith(\".cs\")}\nassert expected and not any(p.is_symlink() for p in P(\"dotnet-client\").rglob(\"*\"))\nactual={str(p):\"sha256:\"+hashlib.sha256(p.read_bytes()).hexdigest() for p in P(\"dotnet-client\").rglob(\"*.cs\")}\nassert expected==actual\nassert not P(\"bin\").exists()\nP(\"expected.txt\").write_text(\"\\n\".join(sorted([\"Program.cs\",*actual]))+\"\\n\")\nPY\n\"${sdk[@]}\" --network none \"$SDK_IMAGE\" dotnet build Smoke.csproj --configuration Release --no-restore\nLC_ALL=C sort inputs.txt | diff -u expected.txt -\n\"${sdk[@]}\" --network none \"$SDK_IMAGE\" dotnet bin/Release/net10.0/Smoke.dll\n"
+        }
+      ]
+    },
+    "integration": {
+      "name": "P__PR__ Integration",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "permissions": {
+        "contents": "read"
+      },
+      "needs": [
+        "build_p__PR__"
+      ],
+      "defaults": {
+        "run": {
+          "shell": "bash",
+          "working-directory": "candidate"
+        }
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "${{ github.sha }}",
+            "path": "harness",
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "path": "candidate",
+            "ref": "__MERGE__",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = '__MERGE__'\ntest \"$(git show -s --format=%P HEAD)\" = '__BASE__ __HEAD__'\n"
+        },
+        {
+          "uses": "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1",
+          "with": {
+            "version": "11.25.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "uses": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "with": {
+            "name": "images-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "images"
+          }
+        },
+        {
+          "name": "Check image identities before running tests",
+          "run": "for image in standards kiota; do\n  id=\"$(cat \"../images/$image.id\")\"\n  [[ \"$id\" =~ ^sha256:[0-9a-f]{64}$ ]]\n  docker load -i \"../images/$image.tar\"\n  test \"$(docker image inspect --format '{{.Id}}' \"$id\")\" = \"$id\"\n  echo \"STOCKSENSE_${image^^}_IMAGE=$id\" >> \"$GITHUB_ENV\"\ndone\n"
+        },
+        {
+          "run": "pnpm --dir tools/contracts install --frozen-lockfile"
+        },
+        {
+          "name": "Restore pinned local generator",
+          "run": "echo \"STOCKSENSE_DOTNET_PATH=$(command -v dotnet)\" >> \"$GITHUB_ENV\"\ndotnet tool restore --tool-manifest .config/dotnet-tools.json\ndotnet tool run kiota -- --version | grep -E '^1\\.38\\.0([^0-9]|$)'\n"
+        },
+        {
+          "run": "pnpm --dir tools/contracts setup:oasdiff"
+        }
+      ]
+    },
+    "coverage": {
+      "name": "P__PR__ Combined coverage",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "permissions": {
+        "contents": "read"
+      },
+      "needs": [
+        "build_p__PR__"
+      ],
+      "defaults": {
+        "run": {
+          "shell": "bash",
+          "working-directory": "candidate"
+        }
+      },
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "${{ github.sha }}",
+            "path": "harness",
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "path": "candidate",
+            "ref": "__MERGE__",
+            "fetch-depth": 0,
+            "persist-credentials": false
+          }
+        },
+        {
+          "run": "test \"$(git rev-parse HEAD)\" = '__MERGE__'\ntest \"$(git show -s --format=%P HEAD)\" = '__BASE__ __HEAD__'\n"
+        },
+        {
+          "uses": "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1",
+          "with": {
+            "version": "11.25.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "uses": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "with": {
+            "name": "images-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "images"
+          }
+        },
+        {
+          "name": "Check image identities before running tests",
+          "run": "for image in standards kiota; do\n  id=\"$(cat \"../images/$image.id\")\"\n  [[ \"$id\" =~ ^sha256:[0-9a-f]{64}$ ]]\n  docker load -i \"../images/$image.tar\"\n  test \"$(docker image inspect --format '{{.Id}}' \"$id\")\" = \"$id\"\n  echo \"STOCKSENSE_${image^^}_IMAGE=$id\" >> \"$GITHUB_ENV\"\ndone\n"
+        },
+        {
+          "run": "pnpm --dir tools/contracts install --frozen-lockfile"
+        },
+        {
+          "name": "Restore pinned local generator",
+          "run": "echo \"STOCKSENSE_DOTNET_PATH=$(command -v dotnet)\" >> \"$GITHUB_ENV\"\ndotnet tool restore --tool-manifest .config/dotnet-tools.json\ndotnet tool run kiota -- --version | grep -E '^1\\.38\\.0([^0-9]|$)'\n"
+        },
+        {
+          "run": "pnpm --dir tools/contracts setup:oasdiff"
+        }
+      ]
+    },
+    "build": {
+      "name": "P__PR__ Image builds",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "__MERGE__",
+            "path": "candidate",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "run": "test \"$(git -C candidate rev-parse HEAD)\" = \"__MERGE__\""
+        },
+        {
+          "run": "test \"$(git -C candidate show -s --format=%P HEAD)\" = \"__BASE__ __HEAD__\""
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "run": "mkdir images"
+        },
+        {
+          "name": "Build pinned standards image",
+          "working-directory": "candidate/tools/contracts",
+          "shell": "bash",
+          "run": "id=$(node scripts/build-standards-image.mjs | grep -E '^sha256:[0-9a-f]{64}$')\n[[ \"$id\" =~ ^sha256:[0-9a-f]{64}$ ]]\ndocker save -o \"$GITHUB_WORKSPACE/images/standards.tar\" \"$id\"\necho \"$id\" > \"$GITHUB_WORKSPACE/images/standards.id\"\n"
+        },
+        {
+          "name": "Build pinned kiota image",
+          "working-directory": "candidate/tools/contracts",
+          "shell": "bash",
+          "run": "id=$(node scripts/build-kiota-image.mjs | grep -E '^sha256:[0-9a-f]{64}$')\n[[ \"$id\" =~ ^sha256:[0-9a-f]{64}$ ]]\ndocker save -o \"$GITHUB_WORKSPACE/images/kiota.tar\" \"$id\"\necho \"$id\" > \"$GITHUB_WORKSPACE/images/kiota.id\"\n"
+        },
+        {
+          "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "if": "success()",
+          "with": {
+            "name": "images-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "images/",
+            "retention-days": 30,
+            "if-no-files-found": "error"
+          }
+        }
+      ]
+    },
+    "scan": {
+      "name": "P__PR__ Image inventory and findings",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "needs": [
+        "build_p__PR__"
+      ],
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "__MERGE__",
+            "path": "candidate",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "run": "test \"$(git -C candidate rev-parse HEAD)\" = \"__MERGE__\""
+        },
+        {
+          "run": "test \"$(git -C candidate show -s --format=%P HEAD)\" = \"__BASE__ __HEAD__\""
+        },
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "5f1e00604f2862221a6bc5c3761fe65f912a0dba",
+            "path": "trusted",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "run": "test \"$(git -C trusted rev-parse HEAD)\" = \"5f1e00604f2862221a6bc5c3761fe65f912a0dba\""
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "uses": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "with": {
+            "name": "images-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "images"
+          }
+        },
+        {
+          "name": "Recompute and verify image identities",
+          "shell": "bash",
+          "run": "for key in standards kiota; do\n  id=$(cat \"images/$key.id\")\n  [[ \"$id\" =~ ^sha256:[0-9a-f]{64}$ ]]\n  docker load -i \"images/$key.tar\"\n  test \"$(docker image inspect --format '{{.Id}}' \"$id\")\" = \"$id\"\n  echo \"STOCKSENSE_${key^^}_IMAGE=$id\" >> \"$GITHUB_ENV\"\ndone\n"
+        },
+        {
+          "name": "Scan from the pinned verifier against the merge revision",
+          "id": "inventory",
+          "working-directory": "candidate",
+          "run": "GITHUB_SHA=__MERGE__ node ../trusted/tools/contracts/scripts/image-evidence.mjs build ../inventory"
+        },
+        {
+          "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "if": "always() && steps.inventory.outcome != 'skipped'",
+          "with": {
+            "name": "inventory-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "inventory/*.json",
+            "retention-days": 30,
+            "if-no-files-found": "error"
+          }
+        }
+      ]
+    },
+    "sbom": {
+      "name": "P__PR__ Independent diagnostic SBOM",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "needs": [
+        "build_p__PR__",
+        "scan_p__PR__"
+      ],
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "__MERGE__",
+            "path": "candidate",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "run": "test \"$(git -C candidate rev-parse HEAD)\" = \"__MERGE__\""
+        },
+        {
+          "run": "test \"$(git -C candidate show -s --format=%P HEAD)\" = \"__BASE__ __HEAD__\""
+        },
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "5f1e00604f2862221a6bc5c3761fe65f912a0dba",
+            "path": "trusted",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "run": "test \"$(git -C trusted rev-parse HEAD)\" = \"5f1e00604f2862221a6bc5c3761fe65f912a0dba\""
+        },
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "ref": "${{ github.sha }}",
+            "path": "harness",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "run": "test \"$(git -C harness rev-parse HEAD)\" = \"${{ github.sha }}\""
+        },
+        {
+          "uses": "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1",
+          "with": {
+            "version": "11.25.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "uses": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "with": {
+            "name": "images-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "images"
+          }
+        },
+        {
+          "name": "Recompute and verify image identities",
+          "shell": "bash",
+          "run": "for key in standards kiota; do\n  id=$(cat \"images/$key.id\")\n  [[ \"$id\" =~ ^sha256:[0-9a-f]{64}$ ]]\n  docker load -i \"images/$key.tar\"\n  test \"$(docker image inspect --format '{{.Id}}' \"$id\")\" = \"$id\"\n  echo \"STOCKSENSE_${key^^}_IMAGE=$id\" >> \"$GITHUB_ENV\"\ndone\n"
+        },
+        {
+          "uses": "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+          "with": {
+            "name": "inventory-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "inventory"
+          }
+        },
+        {
+          "name": "Install only pinned verifier dependencies without scripts",
+          "run": "pnpm --dir trusted/tools/contracts install --frozen-lockfile --ignore-scripts"
+        },
+        {
+          "name": "Read exact candidate data with independently pinned code",
+          "shell": "bash",
+          "run": "for file in tools/contracts/Dockerfile.validator tools/contracts/Dockerfile.generator-kiota tools/contracts/kiota-runtime-inputs.json tools/contracts/scripts/build-kiota-runtime.py .github/workflows/contracts-required.yml; do\n  git -C candidate show \"__MERGE__:$file\" > \"trusted/$file\"\ndone\nfor file in tools/contracts/{Dockerfile.generator-kiota,scripts/setup-oasdiff.mjs,package.json,scripts/build-kiota-runtime.py,kiota-runtime-inputs.json,pnpm-lock.yaml} .github/workflows/release-evidence.yml; do\n  cmp \"trusted/$file\" \"candidate/$file\"\ndone\nnode harness/.github/ci-shadow/image-sbom.mjs __MERGE__\n"
+        },
+        {
+          "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "with": {
+            "name": "diagnostic-sbom-__PR__-__MERGE__-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "diagnostic.cdx.json",
+            "retention-days": 30,
+            "if-no-files-found": "error"
+          }
+        },
+        {
+          "name": "Block unresolved image findings without live ledger authority",
+          "run": "node --input-type=module <<'NODE'\nimport { readImageEvidence } from './trusted/tools/contracts/src/image-evidence.mjs'\nconst ids = {validator: process.env.STOCKSENSE_STANDARDS_IMAGE, kiota: process.env.STOCKSENSE_KIOTA_IMAGE}\nawait readImageEvidence('inventory', ids, {requireClean:true})\nNODE\n"
+        }
+      ]
+    },
+    "guard": {
+      "name": "P__PR__ base guard",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 5,
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "path": "harness",
+            "ref": "${{ github.sha }}",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "path": "candidate",
+            "ref": "__MERGE__",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "path": "base",
+            "ref": "__BASE__",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.22.2",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "run": "node --test .github/scripts/public-pr-policy.test.mjs",
+          "working-directory": "base"
+        },
+        {
+          "name": "Require protected path refusal and no live authorization",
+          "working-directory": "base",
+          "run": "node ../harness/.github/ci-shadow/policy.mjs base __PR__ __BASE__ __HEAD__ __MERGE__ \"$POLICY_TARGET\" \"$POLICY_HEAD_REPO\""
+        }
+      ]
+    },
+    "policy": {
+      "name": "P__PR__ workflow policy",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "steps": [
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "path": "harness",
+            "ref": "${{ github.sha }}",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "uses": "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "with": {
+            "path": "candidate",
+            "ref": "__MERGE__",
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "uses": "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1",
+          "with": {
+            "version": "11.25.0"
+          }
+        },
+        {
+          "uses": "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38",
+          "with": {
+            "node-version": "24.24.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "run": "pnpm --dir tools/contracts install --frozen-lockfile",
+          "working-directory": "candidate"
+        },
+        {
+          "name": "Require protected path refusal and no live authorization",
+          "working-directory": "candidate",
+          "run": "node ../harness/.github/ci-shadow/policy.mjs workflow __PR__ __BASE__ __HEAD__ __MERGE__ \"$POLICY_TARGET\" \"$POLICY_HEAD_REPO\""
+        }
+      ]
+    }
+  }
+}

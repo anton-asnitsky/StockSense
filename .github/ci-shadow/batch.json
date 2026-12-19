@@ -1,0 +1,47 @@
+[
+  {
+    "pr": 74,
+    "base": "402ace3b195c291a756ed230a24a73199ef8349a",
+    "target": "bolt/u1-candidate-ready",
+    "original": "71f5ed7489f7cea8e8b691c1406c2b554f5aebc6",
+    "draft": true,
+    "actor": "User",
+    "headRepo": "anton-asnitsky/StockSense",
+    "repository": "anton-asnitsky/StockSense",
+    "observedMerge": "bfc06af6698d4c868106aff54887ec25bbe33e5d",
+    "observedTree": "d2c70848e05c07c2841bf6c19d7c14fbe48f576a",
+    "merge": "8f0b8d698a870999692ad71e462530a093ec9b83",
+    "tree": "f4d66ed389190fe81e3dbaee8ef3aa32aa34e012",
+    "head": "061e60175d7b5e1cfde8cf01e58a0d29e438caf6"
+  },
+  {
+    "pr": 75,
+    "base": "402ace3b195c291a756ed230a24a73199ef8349a",
+    "target": "bolt/u1-candidate-ready",
+    "original": "388522548a369bdda2b835ec28e8219a258e4e18",
+    "draft": true,
+    "actor": "User",
+    "headRepo": "anton-asnitsky/StockSense",
+    "repository": "anton-asnitsky/StockSense",
+    "observedMerge": "20df0ad808072953c5ba2a86857128cf8b4ee875",
+    "observedTree": "7d4655676d547c955dcc56d0dd8da4052c8636ca",
+    "merge": "ea3738483ff3edfce963824c2e9c3b752e1d8e81",
+    "tree": "2ff2a17a17879f11e27fe5a8dba40713fef7f58e",
+    "head": "baf4419755a816f74d83719b2958ef3a04f51003"
+  },
+  {
+    "pr": 76,
+    "base": "402ace3b195c291a756ed230a24a73199ef8349a",
+    "target": "bolt/u1-candidate-ready",
+    "original": "6dd4c3bed5768af72104e1a52859adbfb41bf029",
+    "draft": true,
+    "actor": "User",
+    "headRepo": "anton-asnitsky/StockSense",
+    "repository": "anton-asnitsky/StockSense",
+    "observedMerge": "450c1f135cedc0004f2f9d8044e629194002a405",
+    "observedTree": "d2c70848e05c07c2841bf6c19d7c14fbe48f576a",
+    "merge": "9286915f2a2b73e9e6d349ad1c981706607c2854",
+    "tree": "f4d66ed389190fe81e3dbaee8ef3aa32aa34e012",
+    "head": "e1c59521fd6d4288b04a0df4f1bd441656edbd25"
+  }
+]
