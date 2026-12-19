@@ -1,0 +1,273 @@
+name: "CI trial 493feb72 (diagnostic only)"
+on:
+  push:
+    branches: [codex/ci-shadow-20261219]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  scope:
+    name: "Trial / scope and fault controls"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify diagnostic source
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Validate scope and failure simulations
+        run: node --test .github/ci-shadow/pilot.test.mjs
+      - name: Compare pinned Git objects without checking out PR content
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --no-write-fetch-head --depth=2 https://github.com/anton-asnitsky/StockSense.git refs/pull/74/merge refs/pull/75/merge refs/pull/76/merge
+          node .github/ci-shadow/pilot.mjs scope
+
+  quality76:
+    name: "Trial / 76 / quality"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405 d2c70848e05c07c2841bf6c19d7c14fbe48f576a 402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Lint
+        run: pnpm --dir tools/contracts lint
+      - name: Type check
+        run: pnpm --dir tools/contracts type-check
+
+  unit76:
+    name: "Trial / 76 / unit"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405 d2c70848e05c07c2841bf6c19d7c14fbe48f576a 402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Run all 510 tests and reject skips
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/unit.txt"
+          pnpm --dir tools/contracts test:unit 2>&1 | tee "$log"
+          for expected in "tests 510" "pass 510" "fail 0" "cancelled 0" "skipped 0" "todo 0"; do
+            test "$(grep -Ec "^(ℹ|#) $expected$" "$log")" = 1
+          done
+
+  security76:
+    name: "Trial / 76 / security"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405 d2c70848e05c07c2841bf6c19d7c14fbe48f576a 402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Secret scan
+        run: node tools/contracts/scripts/security-reports.mjs secret-scan
+      - name: Dependency audit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/contracts/scripts/security-reports.mjs vulnerability-scan
+      - name: Verify both reports against this checkout
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/contracts/scripts/security-reports.mjs verify
+
+  quality75:
+    name: "Trial / 75 / quality"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875 7d4655676d547c955dcc56d0dd8da4052c8636ca 402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Lint
+        run: pnpm --dir tools/contracts lint
+      - name: Type check
+        run: pnpm --dir tools/contracts type-check
+
+  unit75:
+    name: "Trial / 75 / unit"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875 7d4655676d547c955dcc56d0dd8da4052c8636ca 402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Run all 510 tests and reject skips
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/unit.txt"
+          pnpm --dir tools/contracts test:unit 2>&1 | tee "$log"
+          for expected in "tests 510" "pass 510" "fail 0" "cancelled 0" "skipped 0" "todo 0"; do
+            test "$(grep -Ec "^(ℹ|#) $expected$" "$log")" = 1
+          done
+
+  security75:
+    name: "Trial / 75 / security"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875 7d4655676d547c955dcc56d0dd8da4052c8636ca 402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Secret scan
+        run: node tools/contracts/scripts/security-reports.mjs secret-scan
+      - name: Dependency audit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/contracts/scripts/security-reports.mjs vulnerability-scan
+      - name: Verify both reports against this checkout
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/contracts/scripts/security-reports.mjs verify
+
+  summary:
+    name: "Trial / diagnostic summary (no merge authority)"
+    if: always()
+    needs: [scope, quality76, unit76, security76, quality75, unit75, security75]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify diagnostic source
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Report direct job outcomes
+        env:
+          RESULTS: >-
+            {"scope":"${{ needs.scope.result }}","quality76":"${{ needs.quality76.result }}","unit76":"${{ needs.unit76.result }}","security76":"${{ needs.security76.result }}","quality75":"${{ needs.quality75.result }}","unit75":"${{ needs.unit75.result }}","security75":"${{ needs.security75.result }}"}
+        run: node .github/ci-shadow/pilot.mjs summary
