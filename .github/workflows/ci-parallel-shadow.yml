@@ -1,0 +1,1930 @@
+name: "CI trial parallel cca298cc (diagnostic only)"
+on:
+  push:
+    branches: [codex/ci-parallel-shadow-cca298cc]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  scope:
+    name: "Trial / scope and fault controls"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify diagnostic source
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Validate scope and failure simulations
+        run: node --test .github/ci-shadow/pilot.test.mjs
+      - name: Compare pinned Git objects without checking out PR content
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --no-write-fetch-head --depth=2 https://github.com/anton-asnitsky/StockSense.git refs/pull/74/merge refs/pull/75/merge refs/pull/76/merge
+          node .github/ci-shadow/pilot.mjs scope
+
+  quality_p74:
+    name: P74 quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: bfc06af6698d4c868106aff54887ec25bbe33e5d
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = 'bfc06af6698d4c868106aff54887ec25bbe33e5d d2c70848e05c07c2841bf6c19d7c14fbe48f576a 402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Lint
+        run: pnpm --dir tools/contracts lint
+      - name: Type check
+        run: pnpm --dir tools/contracts type-check
+
+  unit_p74:
+    name: P74 unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: bfc06af6698d4c868106aff54887ec25bbe33e5d
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = 'bfc06af6698d4c868106aff54887ec25bbe33e5d d2c70848e05c07c2841bf6c19d7c14fbe48f576a 402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Run all 510 tests and reject skips
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/unit.txt"
+          pnpm --dir tools/contracts test:unit 2>&1 | tee "$log"
+          for expected in "tests 510" "pass 510" "fail 0" "cancelled 0" "skipped 0" "todo 0"; do
+            test "$(grep -Ec "^(ℹ|#) $expected$" "$log")" = 1
+          done
+
+  security_p74:
+    name: P74 security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: bfc06af6698d4c868106aff54887ec25bbe33e5d
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = 'bfc06af6698d4c868106aff54887ec25bbe33e5d d2c70848e05c07c2841bf6c19d7c14fbe48f576a 402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Secret scan
+        run: node tools/contracts/scripts/security-reports.mjs secret-scan
+      - name: Dependency audit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/contracts/scripts/security-reports.mjs vulnerability-scan
+      - name: Retain sanitized reports
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: security-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tools/contracts/dist/security-reports/*.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Verify both reports against this checkout
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/contracts/scripts/security-reports.mjs verify
+
+
+  compat_p74:
+    name: P74 Bolt compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: 'bfc06af6698d4c868106aff54887ec25bbe33e5d'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = 'bfc06af6698d4c868106aff54887ec25bbe33e5d'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - run: pnpm --dir tools/contracts setup:oasdiff
+      - name: Compare against exact Bolt baseline with base approvals
+        run: |
+          baseline=402ace3b195c291a756ed230a24a73199ef8349a
+          approval_path=contracts/compatibility/approvals.json
+          mkdir -p tools/contracts/dist
+          if git cat-file -e "$baseline:$approval_path" 2>/dev/null; then
+            git show "$baseline:$approval_path" > tools/contracts/dist/baseline-approvals.json
+            git rev-parse "$baseline:$approval_path" | tee tools/contracts/dist/integration-compatibility.txt
+          else
+            printf '{}\n' > tools/contracts/dist/baseline-approvals.json
+            echo 'approvals blob absent at integration base' | tee tools/contracts/dist/integration-compatibility.txt
+          fi
+          node tools/contracts/scripts/assess-baseline.mjs "$baseline" --require-assessment \
+            --approvals-file tools/contracts/dist/baseline-approvals.json 2>&1 |
+            tee -a tools/contracts/dist/integration-compatibility.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compatibility-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate/tools/contracts/dist/integration-compatibility.txt
+          if-no-files-found: error
+          retention-days: 30
+  canonical_p74:
+    name: P74 C01-C27 validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    needs: [build_p74]
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: 'bfc06af6698d4c868106aff54887ec25bbe33e5d'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = 'bfc06af6698d4c868106aff54887ec25bbe33e5d'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Check image identities before running tests
+        run: |
+          for image in standards kiota; do
+            id="$(cat "../images/$image.id")"
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "../images/$image.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${image^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - run: pnpm --dir tools/contracts package:full
+  consumers_p74:
+    name: P74 Generated consumers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: 'bfc06af6698d4c868106aff54887ec25bbe33e5d'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = 'bfc06af6698d4c868106aff54887ec25bbe33e5d'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Restore pinned local generator
+        run: |
+          echo "STOCKSENSE_DOTNET_PATH=$(command -v dotnet)" >> "$GITHUB_ENV"
+          dotnet tool restore --tool-manifest .config/dotnet-tools.json
+          dotnet tool run kiota -- --version | grep -E '^1\.38\.0([^0-9]|$)'
+      - name: Regenerate and bind outputs to pinned manifests
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile, mkdir } from 'node:fs/promises'
+          import { resolve } from 'node:path'
+          import { createPinnedGeneratorRunner } from './tools/contracts/src/generators.mjs'
+          import { assertGenerationProfile, normalizeGeneratedConsumer, digestDirectory, assertNoDrift } from './tools/contracts/src/generation.mjs'
+          const profile = assertGenerationProfile(JSON.parse(await readFile('contracts/samples/walking-skeleton/governance/generation-profile.json', 'utf8')))
+          const generate = createPinnedGeneratorRunner(process.cwd())
+          let files = 0
+          for (const consumer of profile.consumers) {
+            const dir = resolve(process.env.RUNNER_TEMP, consumer.generator)
+            await mkdir(dir)
+            generate(consumer, dir)
+            await normalizeGeneratedConsumer(consumer, dir)
+            const outputs = await digestDirectory(dir)
+            assertNoDrift(consumer.expectedOutputs, outputs, consumer.consumerId)
+            files += Object.keys(outputs).length
+          }
+          if (files !== 107 || profile.consumers.length !== 3) throw Error('Unexpected consumer scope')
+          NODE
+      - name: Compile browser and messaging consumers
+        run: |
+          tools/contracts/node_modules/.bin/tsc --noEmit --strict --target es2022 \
+            "$RUNNER_TEMP/openapi-typescript/browser-api.d.ts" "$RUNNER_TEMP/modelina/message-models/"*.ts
+      - name: Require pinned .NET consumer build inputs
+        run: |
+          if ! git ls-files -- '*.csproj' | grep -q . || ! git ls-files -- '*packages.lock.json' | grep -q .; then
+            echo '::error::Missing pinned consumer project or Kiota SDK dependency lock. C# compilation is unverified.'
+            exit 1
+          fi
+          echo '::error::Unexpected .NET project inputs. Review the consumer binding before compilation.'
+          exit 1
+  integration_p74:
+    name: P74 Integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    needs: [build_p74]
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: 'bfc06af6698d4c868106aff54887ec25bbe33e5d'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = 'bfc06af6698d4c868106aff54887ec25bbe33e5d'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Check image identities before running tests
+        run: |
+          for image in standards kiota; do
+            id="$(cat "../images/$image.id")"
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "../images/$image.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${image^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Restore pinned local generator
+        run: |
+          echo "STOCKSENSE_DOTNET_PATH=$(command -v dotnet)" >> "$GITHUB_ENV"
+          dotnet tool restore --tool-manifest .config/dotnet-tools.json
+          dotnet tool run kiota -- --version | grep -E '^1\.38\.0([^0-9]|$)'
+      - run: pnpm --dir tools/contracts setup:oasdiff
+      - name: Require complete test execution
+        working-directory: candidate/tools/contracts
+        run: |
+          pnpm test:integration | tee "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) tests [1-9][0-9]*$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) skipped 0$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) todo 0$' "$RUNNER_TEMP/results"
+  coverage_p74:
+    name: P74 Combined coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    needs: [build_p74]
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: 'bfc06af6698d4c868106aff54887ec25bbe33e5d'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = 'bfc06af6698d4c868106aff54887ec25bbe33e5d'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Check image identities before running tests
+        run: |
+          for image in standards kiota; do
+            id="$(cat "../images/$image.id")"
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "../images/$image.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${image^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Restore pinned local generator
+        run: |
+          echo "STOCKSENSE_DOTNET_PATH=$(command -v dotnet)" >> "$GITHUB_ENV"
+          dotnet tool restore --tool-manifest .config/dotnet-tools.json
+          dotnet tool run kiota -- --version | grep -E '^1\.38\.0([^0-9]|$)'
+      - run: pnpm --dir tools/contracts setup:oasdiff
+      - name: Require complete test execution
+        working-directory: candidate/tools/contracts
+        run: |
+          node --experimental-test-coverage --test --test-concurrency=1 \
+            --test-coverage-include='src/**/*.mjs' --test-coverage-lines=80 \
+            test/unit/*.test.mjs test/integration/*.test.mjs | tee "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) tests [1-9][0-9]*$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) skipped 0$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) todo 0$' "$RUNNER_TEMP/results"
+
+  build_p74:
+    name: P74 Image builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: bfc06af6698d4c868106aff54887ec25bbe33e5d
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C candidate rev-parse HEAD)" = "bfc06af6698d4c868106aff54887ec25bbe33e5d"
+      - run: test "$(git -C candidate show -s --format=%P HEAD)" = "402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - run: mkdir images
+      - name: Build pinned standards image
+        working-directory: candidate/tools/contracts
+        shell: bash
+        run: |
+          id=$(node scripts/build-standards-image.mjs | grep -E '^sha256:[0-9a-f]{64}$')
+          [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker save -o "$GITHUB_WORKSPACE/images/standards.tar" "$id"
+          echo "$id" > "$GITHUB_WORKSPACE/images/standards.id"
+      - name: Build pinned kiota image
+        working-directory: candidate/tools/contracts
+        shell: bash
+        run: |
+          id=$(node scripts/build-kiota-image.mjs | grep -E '^sha256:[0-9a-f]{64}$')
+          [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker save -o "$GITHUB_WORKSPACE/images/kiota.tar" "$id"
+          echo "$id" > "$GITHUB_WORKSPACE/images/kiota.id"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: images-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images/
+          retention-days: 30
+          if-no-files-found: error
+
+  scan_p74:
+    name: P74 Image inventory and findings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: [build_p74]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: bfc06af6698d4c868106aff54887ec25bbe33e5d
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C candidate rev-parse HEAD)" = "bfc06af6698d4c868106aff54887ec25bbe33e5d"
+      - run: test "$(git -C candidate show -s --format=%P HEAD)" = "402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 5f1e00604f2862221a6bc5c3761fe65f912a0dba
+          path: trusted
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C trusted rev-parse HEAD)" = "5f1e00604f2862221a6bc5c3761fe65f912a0dba"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Recompute and verify image identities
+        shell: bash
+        run: |
+          for key in standards kiota; do
+            id=$(cat "images/$key.id")
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "images/$key.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${key^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - name: Scan from the pinned verifier against the merge revision
+        id: inventory
+        working-directory: candidate
+        run: GITHUB_SHA=bfc06af6698d4c868106aff54887ec25bbe33e5d node ../trusted/tools/contracts/scripts/image-evidence.mjs build ../inventory
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.inventory.outcome != 'skipped'
+        with:
+          name: inventory-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: inventory/*.json
+          retention-days: 30
+          if-no-files-found: error
+
+  sbom_p74:
+    name: P74 Independent diagnostic SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: [build_p74, scan_p74]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: bfc06af6698d4c868106aff54887ec25bbe33e5d
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C candidate rev-parse HEAD)" = "bfc06af6698d4c868106aff54887ec25bbe33e5d"
+      - run: test "$(git -C candidate show -s --format=%P HEAD)" = "402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 5f1e00604f2862221a6bc5c3761fe65f912a0dba
+          path: trusted
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C trusted rev-parse HEAD)" = "5f1e00604f2862221a6bc5c3761fe65f912a0dba"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C harness rev-parse HEAD)" = "${{ github.sha }}"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Recompute and verify image identities
+        shell: bash
+        run: |
+          for key in standards kiota; do
+            id=$(cat "images/$key.id")
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "images/$key.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${key^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: inventory-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: inventory
+      - name: Install only pinned verifier dependencies without scripts
+        run: pnpm --dir trusted/tools/contracts install --frozen-lockfile --ignore-scripts
+      - name: Read exact candidate data with independently pinned code
+        shell: bash
+        run: |
+          for file in tools/contracts/Dockerfile.validator .github/workflows/contracts-required.yml; do
+            git -C candidate show "bfc06af6698d4c868106aff54887ec25bbe33e5d:$file" > "trusted/$file"
+          done
+          for file in tools/contracts/{Dockerfile.generator-kiota,scripts/setup-oasdiff.mjs,package.json,scripts/build-kiota-runtime.py,kiota-runtime-inputs.json,pnpm-lock.yaml} .github/workflows/release-evidence.yml; do
+            cmp "trusted/$file" "candidate/$file"
+          done
+          node harness/.github/ci-shadow/image-sbom.mjs bfc06af6698d4c868106aff54887ec25bbe33e5d
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: diagnostic-sbom-74-bfc06af6698d4c868106aff54887ec25bbe33e5d-${{ github.run_id }}-${{ github.run_attempt }}
+          path: diagnostic.cdx.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Block unresolved image findings without live ledger authority
+        run: |
+          node --input-type=module <<'NODE'
+          import { readImageEvidence } from './trusted/tools/contracts/src/image-evidence.mjs'
+          const ids = {validator: process.env.STOCKSENSE_STANDARDS_IMAGE, kiota: process.env.STOCKSENSE_KIOTA_IMAGE}
+          await readImageEvidence('inventory', ids, {requireClean:true})
+          NODE
+
+  guard_p74:
+    name: P74 base guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: harness
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: bfc06af6698d4c868106aff54887ec25bbe33e5d
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: base
+          ref: 402ace3b195c291a756ed230a24a73199ef8349a
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.22.2
+          package-manager-cache: false
+      - run: node --test .github/scripts/public-pr-policy.test.mjs
+        working-directory: base
+      - name: Require protected path refusal and no live authorization
+        working-directory: base
+        run: node ../harness/.github/ci-shadow/policy.mjs base 74 402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6 bfc06af6698d4c868106aff54887ec25bbe33e5d
+  policy_p74:
+    name: P74 workflow policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: harness
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: bfc06af6698d4c868106aff54887ec25bbe33e5d
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+        working-directory: candidate
+      - name: Require protected path refusal and no live authorization
+        working-directory: candidate
+        run: node ../harness/.github/ci-shadow/policy.mjs workflow 74 402ace3b195c291a756ed230a24a73199ef8349a 71f5ed7489f7cea8e8b691c1406c2b554f5aebc6 bfc06af6698d4c868106aff54887ec25bbe33e5d
+
+  quality_p75:
+    name: P75 quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875 7d4655676d547c955dcc56d0dd8da4052c8636ca 402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Lint
+        run: pnpm --dir tools/contracts lint
+      - name: Type check
+        run: pnpm --dir tools/contracts type-check
+
+  unit_p75:
+    name: P75 unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875 7d4655676d547c955dcc56d0dd8da4052c8636ca 402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Run all 510 tests and reject skips
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/unit.txt"
+          pnpm --dir tools/contracts test:unit 2>&1 | tee "$log"
+          for expected in "tests 510" "pass 510" "fail 0" "cancelled 0" "skipped 0" "todo 0"; do
+            test "$(grep -Ec "^(ℹ|#) $expected$" "$log")" = 1
+          done
+
+  security_p75:
+    name: P75 security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875 7d4655676d547c955dcc56d0dd8da4052c8636ca 402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Secret scan
+        run: node tools/contracts/scripts/security-reports.mjs secret-scan
+      - name: Dependency audit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/contracts/scripts/security-reports.mjs vulnerability-scan
+      - name: Retain sanitized reports
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: security-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tools/contracts/dist/security-reports/*.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Verify both reports against this checkout
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/contracts/scripts/security-reports.mjs verify
+
+
+  compat_p75:
+    name: P75 Bolt compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: '20df0ad808072953c5ba2a86857128cf8b4ee875'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - run: pnpm --dir tools/contracts setup:oasdiff
+      - name: Compare against exact Bolt baseline with base approvals
+        run: |
+          baseline=402ace3b195c291a756ed230a24a73199ef8349a
+          approval_path=contracts/compatibility/approvals.json
+          mkdir -p tools/contracts/dist
+          if git cat-file -e "$baseline:$approval_path" 2>/dev/null; then
+            git show "$baseline:$approval_path" > tools/contracts/dist/baseline-approvals.json
+            git rev-parse "$baseline:$approval_path" | tee tools/contracts/dist/integration-compatibility.txt
+          else
+            printf '{}\n' > tools/contracts/dist/baseline-approvals.json
+            echo 'approvals blob absent at integration base' | tee tools/contracts/dist/integration-compatibility.txt
+          fi
+          node tools/contracts/scripts/assess-baseline.mjs "$baseline" --require-assessment \
+            --approvals-file tools/contracts/dist/baseline-approvals.json 2>&1 |
+            tee -a tools/contracts/dist/integration-compatibility.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compatibility-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate/tools/contracts/dist/integration-compatibility.txt
+          if-no-files-found: error
+          retention-days: 30
+  canonical_p75:
+    name: P75 C01-C27 validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    needs: [build_p75]
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: '20df0ad808072953c5ba2a86857128cf8b4ee875'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Check image identities before running tests
+        run: |
+          for image in standards kiota; do
+            id="$(cat "../images/$image.id")"
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "../images/$image.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${image^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - run: pnpm --dir tools/contracts package:full
+  consumers_p75:
+    name: P75 Generated consumers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: '20df0ad808072953c5ba2a86857128cf8b4ee875'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Restore pinned local generator
+        run: |
+          echo "STOCKSENSE_DOTNET_PATH=$(command -v dotnet)" >> "$GITHUB_ENV"
+          dotnet tool restore --tool-manifest .config/dotnet-tools.json
+          dotnet tool run kiota -- --version | grep -E '^1\.38\.0([^0-9]|$)'
+      - name: Regenerate and bind outputs to pinned manifests
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile, mkdir } from 'node:fs/promises'
+          import { resolve } from 'node:path'
+          import { createPinnedGeneratorRunner } from './tools/contracts/src/generators.mjs'
+          import { assertGenerationProfile, normalizeGeneratedConsumer, digestDirectory, assertNoDrift } from './tools/contracts/src/generation.mjs'
+          const profile = assertGenerationProfile(JSON.parse(await readFile('contracts/samples/walking-skeleton/governance/generation-profile.json', 'utf8')))
+          const generate = createPinnedGeneratorRunner(process.cwd())
+          let files = 0
+          for (const consumer of profile.consumers) {
+            const dir = resolve(process.env.RUNNER_TEMP, consumer.generator)
+            await mkdir(dir)
+            generate(consumer, dir)
+            await normalizeGeneratedConsumer(consumer, dir)
+            const outputs = await digestDirectory(dir)
+            assertNoDrift(consumer.expectedOutputs, outputs, consumer.consumerId)
+            files += Object.keys(outputs).length
+          }
+          if (files !== 107 || profile.consumers.length !== 3) throw Error('Unexpected consumer scope')
+          NODE
+      - name: Compile browser and messaging consumers
+        run: |
+          tools/contracts/node_modules/.bin/tsc --noEmit --strict --target es2022 \
+            "$RUNNER_TEMP/openapi-typescript/browser-api.d.ts" "$RUNNER_TEMP/modelina/message-models/"*.ts
+      - name: Require pinned .NET consumer build inputs
+        run: |
+          if ! git ls-files -- '*.csproj' | grep -q . || ! git ls-files -- '*packages.lock.json' | grep -q .; then
+            echo '::error::Missing pinned consumer project or Kiota SDK dependency lock. C# compilation is unverified.'
+            exit 1
+          fi
+          echo '::error::Unexpected .NET project inputs. Review the consumer binding before compilation.'
+          exit 1
+  integration_p75:
+    name: P75 Integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    needs: [build_p75]
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: '20df0ad808072953c5ba2a86857128cf8b4ee875'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Check image identities before running tests
+        run: |
+          for image in standards kiota; do
+            id="$(cat "../images/$image.id")"
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "../images/$image.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${image^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Restore pinned local generator
+        run: |
+          echo "STOCKSENSE_DOTNET_PATH=$(command -v dotnet)" >> "$GITHUB_ENV"
+          dotnet tool restore --tool-manifest .config/dotnet-tools.json
+          dotnet tool run kiota -- --version | grep -E '^1\.38\.0([^0-9]|$)'
+      - run: pnpm --dir tools/contracts setup:oasdiff
+      - name: Require complete test execution
+        working-directory: candidate/tools/contracts
+        run: |
+          pnpm test:integration | tee "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) tests [1-9][0-9]*$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) skipped 0$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) todo 0$' "$RUNNER_TEMP/results"
+  coverage_p75:
+    name: P75 Combined coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    needs: [build_p75]
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: '20df0ad808072953c5ba2a86857128cf8b4ee875'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = '20df0ad808072953c5ba2a86857128cf8b4ee875'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Check image identities before running tests
+        run: |
+          for image in standards kiota; do
+            id="$(cat "../images/$image.id")"
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "../images/$image.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${image^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Restore pinned local generator
+        run: |
+          echo "STOCKSENSE_DOTNET_PATH=$(command -v dotnet)" >> "$GITHUB_ENV"
+          dotnet tool restore --tool-manifest .config/dotnet-tools.json
+          dotnet tool run kiota -- --version | grep -E '^1\.38\.0([^0-9]|$)'
+      - run: pnpm --dir tools/contracts setup:oasdiff
+      - name: Require complete test execution
+        working-directory: candidate/tools/contracts
+        run: |
+          node --experimental-test-coverage --test --test-concurrency=1 \
+            --test-coverage-include='src/**/*.mjs' --test-coverage-lines=80 \
+            test/unit/*.test.mjs test/integration/*.test.mjs | tee "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) tests [1-9][0-9]*$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) skipped 0$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) todo 0$' "$RUNNER_TEMP/results"
+
+  build_p75:
+    name: P75 Image builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C candidate rev-parse HEAD)" = "20df0ad808072953c5ba2a86857128cf8b4ee875"
+      - run: test "$(git -C candidate show -s --format=%P HEAD)" = "402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - run: mkdir images
+      - name: Build pinned standards image
+        working-directory: candidate/tools/contracts
+        shell: bash
+        run: |
+          id=$(node scripts/build-standards-image.mjs | grep -E '^sha256:[0-9a-f]{64}$')
+          [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker save -o "$GITHUB_WORKSPACE/images/standards.tar" "$id"
+          echo "$id" > "$GITHUB_WORKSPACE/images/standards.id"
+      - name: Build pinned kiota image
+        working-directory: candidate/tools/contracts
+        shell: bash
+        run: |
+          id=$(node scripts/build-kiota-image.mjs | grep -E '^sha256:[0-9a-f]{64}$')
+          [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker save -o "$GITHUB_WORKSPACE/images/kiota.tar" "$id"
+          echo "$id" > "$GITHUB_WORKSPACE/images/kiota.id"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: images-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images/
+          retention-days: 30
+          if-no-files-found: error
+
+  scan_p75:
+    name: P75 Image inventory and findings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: [build_p75]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C candidate rev-parse HEAD)" = "20df0ad808072953c5ba2a86857128cf8b4ee875"
+      - run: test "$(git -C candidate show -s --format=%P HEAD)" = "402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 5f1e00604f2862221a6bc5c3761fe65f912a0dba
+          path: trusted
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C trusted rev-parse HEAD)" = "5f1e00604f2862221a6bc5c3761fe65f912a0dba"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Recompute and verify image identities
+        shell: bash
+        run: |
+          for key in standards kiota; do
+            id=$(cat "images/$key.id")
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "images/$key.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${key^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - name: Scan from the pinned verifier against the merge revision
+        id: inventory
+        working-directory: candidate
+        run: GITHUB_SHA=20df0ad808072953c5ba2a86857128cf8b4ee875 node ../trusted/tools/contracts/scripts/image-evidence.mjs build ../inventory
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.inventory.outcome != 'skipped'
+        with:
+          name: inventory-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: inventory/*.json
+          retention-days: 30
+          if-no-files-found: error
+
+  sbom_p75:
+    name: P75 Independent diagnostic SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: [build_p75, scan_p75]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C candidate rev-parse HEAD)" = "20df0ad808072953c5ba2a86857128cf8b4ee875"
+      - run: test "$(git -C candidate show -s --format=%P HEAD)" = "402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 5f1e00604f2862221a6bc5c3761fe65f912a0dba
+          path: trusted
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C trusted rev-parse HEAD)" = "5f1e00604f2862221a6bc5c3761fe65f912a0dba"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C harness rev-parse HEAD)" = "${{ github.sha }}"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Recompute and verify image identities
+        shell: bash
+        run: |
+          for key in standards kiota; do
+            id=$(cat "images/$key.id")
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "images/$key.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${key^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: inventory-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: inventory
+      - name: Install only pinned verifier dependencies without scripts
+        run: pnpm --dir trusted/tools/contracts install --frozen-lockfile --ignore-scripts
+      - name: Read exact candidate data with independently pinned code
+        shell: bash
+        run: |
+          for file in tools/contracts/Dockerfile.validator .github/workflows/contracts-required.yml; do
+            git -C candidate show "20df0ad808072953c5ba2a86857128cf8b4ee875:$file" > "trusted/$file"
+          done
+          for file in tools/contracts/{Dockerfile.generator-kiota,scripts/setup-oasdiff.mjs,package.json,scripts/build-kiota-runtime.py,kiota-runtime-inputs.json,pnpm-lock.yaml} .github/workflows/release-evidence.yml; do
+            cmp "trusted/$file" "candidate/$file"
+          done
+          node harness/.github/ci-shadow/image-sbom.mjs 20df0ad808072953c5ba2a86857128cf8b4ee875
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: diagnostic-sbom-75-20df0ad808072953c5ba2a86857128cf8b4ee875-${{ github.run_id }}-${{ github.run_attempt }}
+          path: diagnostic.cdx.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Block unresolved image findings without live ledger authority
+        run: |
+          node --input-type=module <<'NODE'
+          import { readImageEvidence } from './trusted/tools/contracts/src/image-evidence.mjs'
+          const ids = {validator: process.env.STOCKSENSE_STANDARDS_IMAGE, kiota: process.env.STOCKSENSE_KIOTA_IMAGE}
+          await readImageEvidence('inventory', ids, {requireClean:true})
+          NODE
+
+  guard_p75:
+    name: P75 base guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: harness
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: base
+          ref: 402ace3b195c291a756ed230a24a73199ef8349a
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.22.2
+          package-manager-cache: false
+      - run: node --test .github/scripts/public-pr-policy.test.mjs
+        working-directory: base
+      - name: Require protected path refusal and no live authorization
+        working-directory: base
+        run: node ../harness/.github/ci-shadow/policy.mjs base 75 402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18 20df0ad808072953c5ba2a86857128cf8b4ee875
+  policy_p75:
+    name: P75 workflow policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: harness
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: 20df0ad808072953c5ba2a86857128cf8b4ee875
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+        working-directory: candidate
+      - name: Require protected path refusal and no live authorization
+        working-directory: candidate
+        run: node ../harness/.github/ci-shadow/policy.mjs workflow 75 402ace3b195c291a756ed230a24a73199ef8349a 388522548a369bdda2b835ec28e8219a258e4e18 20df0ad808072953c5ba2a86857128cf8b4ee875
+
+  quality_p76:
+    name: P76 quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405 d2c70848e05c07c2841bf6c19d7c14fbe48f576a 402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Lint
+        run: pnpm --dir tools/contracts lint
+      - name: Type check
+        run: pnpm --dir tools/contracts type-check
+
+  unit_p76:
+    name: P76 unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405 d2c70848e05c07c2841bf6c19d7c14fbe48f576a 402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Run all 510 tests and reject skips
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/unit.txt"
+          pnpm --dir tools/contracts test:unit 2>&1 | tee "$log"
+          for expected in "tests 510" "pass 510" "fail 0" "cancelled 0" "skipped 0" "todo 0"; do
+            test "$(grep -Ec "^(ℹ|#) $expected$" "$log")" = 1
+          done
+
+  security_p76:
+    name: P76 security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify merge identity and ordered parents
+        run: |
+          set -euo pipefail
+          test "$(git show -s --format='%H %T %P' HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405 d2c70848e05c07c2841bf6c19d7c14fbe48f576a 402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install frozen dependencies
+        id: install
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = 'v24.24.0'
+          test "$(pnpm -v)" = '11.25.0'
+          pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Secret scan
+        run: node tools/contracts/scripts/security-reports.mjs secret-scan
+      - name: Dependency audit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/contracts/scripts/security-reports.mjs vulnerability-scan
+      - name: Retain sanitized reports
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: security-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: tools/contracts/dist/security-reports/*.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Verify both reports against this checkout
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/contracts/scripts/security-reports.mjs verify
+
+
+  compat_p76:
+    name: P76 Bolt compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: '450c1f135cedc0004f2f9d8044e629194002a405'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - run: pnpm --dir tools/contracts setup:oasdiff
+      - name: Compare against exact Bolt baseline with base approvals
+        run: |
+          baseline=402ace3b195c291a756ed230a24a73199ef8349a
+          approval_path=contracts/compatibility/approvals.json
+          mkdir -p tools/contracts/dist
+          if git cat-file -e "$baseline:$approval_path" 2>/dev/null; then
+            git show "$baseline:$approval_path" > tools/contracts/dist/baseline-approvals.json
+            git rev-parse "$baseline:$approval_path" | tee tools/contracts/dist/integration-compatibility.txt
+          else
+            printf '{}\n' > tools/contracts/dist/baseline-approvals.json
+            echo 'approvals blob absent at integration base' | tee tools/contracts/dist/integration-compatibility.txt
+          fi
+          node tools/contracts/scripts/assess-baseline.mjs "$baseline" --require-assessment \
+            --approvals-file tools/contracts/dist/baseline-approvals.json 2>&1 |
+            tee -a tools/contracts/dist/integration-compatibility.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compatibility-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate/tools/contracts/dist/integration-compatibility.txt
+          if-no-files-found: error
+          retention-days: 30
+  canonical_p76:
+    name: P76 C01-C27 validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    needs: [build_p76]
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: '450c1f135cedc0004f2f9d8044e629194002a405'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Check image identities before running tests
+        run: |
+          for image in standards kiota; do
+            id="$(cat "../images/$image.id")"
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "../images/$image.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${image^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - run: pnpm --dir tools/contracts package:full
+  consumers_p76:
+    name: P76 Generated consumers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: '450c1f135cedc0004f2f9d8044e629194002a405'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Restore pinned local generator
+        run: |
+          echo "STOCKSENSE_DOTNET_PATH=$(command -v dotnet)" >> "$GITHUB_ENV"
+          dotnet tool restore --tool-manifest .config/dotnet-tools.json
+          dotnet tool run kiota -- --version | grep -E '^1\.38\.0([^0-9]|$)'
+      - name: Regenerate and bind outputs to pinned manifests
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile, mkdir } from 'node:fs/promises'
+          import { resolve } from 'node:path'
+          import { createPinnedGeneratorRunner } from './tools/contracts/src/generators.mjs'
+          import { assertGenerationProfile, normalizeGeneratedConsumer, digestDirectory, assertNoDrift } from './tools/contracts/src/generation.mjs'
+          const profile = assertGenerationProfile(JSON.parse(await readFile('contracts/samples/walking-skeleton/governance/generation-profile.json', 'utf8')))
+          const generate = createPinnedGeneratorRunner(process.cwd())
+          let files = 0
+          for (const consumer of profile.consumers) {
+            const dir = resolve(process.env.RUNNER_TEMP, consumer.generator)
+            await mkdir(dir)
+            generate(consumer, dir)
+            await normalizeGeneratedConsumer(consumer, dir)
+            const outputs = await digestDirectory(dir)
+            assertNoDrift(consumer.expectedOutputs, outputs, consumer.consumerId)
+            files += Object.keys(outputs).length
+          }
+          if (files !== 107 || profile.consumers.length !== 3) throw Error('Unexpected consumer scope')
+          NODE
+      - name: Compile browser and messaging consumers
+        run: |
+          tools/contracts/node_modules/.bin/tsc --noEmit --strict --target es2022 \
+            "$RUNNER_TEMP/openapi-typescript/browser-api.d.ts" "$RUNNER_TEMP/modelina/message-models/"*.ts
+      - name: Require pinned .NET consumer build inputs
+        run: |
+          if ! git ls-files -- '*.csproj' | grep -q . || ! git ls-files -- '*packages.lock.json' | grep -q .; then
+            echo '::error::Missing pinned consumer project or Kiota SDK dependency lock. C# compilation is unverified.'
+            exit 1
+          fi
+          echo '::error::Unexpected .NET project inputs. Review the consumer binding before compilation.'
+          exit 1
+  integration_p76:
+    name: P76 Integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    needs: [build_p76]
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: '450c1f135cedc0004f2f9d8044e629194002a405'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Check image identities before running tests
+        run: |
+          for image in standards kiota; do
+            id="$(cat "../images/$image.id")"
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "../images/$image.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${image^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Restore pinned local generator
+        run: |
+          echo "STOCKSENSE_DOTNET_PATH=$(command -v dotnet)" >> "$GITHUB_ENV"
+          dotnet tool restore --tool-manifest .config/dotnet-tools.json
+          dotnet tool run kiota -- --version | grep -E '^1\.38\.0([^0-9]|$)'
+      - run: pnpm --dir tools/contracts setup:oasdiff
+      - name: Require complete test execution
+        working-directory: candidate/tools/contracts
+        run: |
+          pnpm test:integration | tee "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) tests [1-9][0-9]*$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) skipped 0$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) todo 0$' "$RUNNER_TEMP/results"
+  coverage_p76:
+    name: P76 Combined coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    needs: [build_p76]
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: '450c1f135cedc0004f2f9d8044e629194002a405'
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = '450c1f135cedc0004f2f9d8044e629194002a405'
+          test "$(git show -s --format=%P HEAD)" = '402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Check image identities before running tests
+        run: |
+          for image in standards kiota; do
+            id="$(cat "../images/$image.id")"
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "../images/$image.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${image^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+      - name: Restore pinned local generator
+        run: |
+          echo "STOCKSENSE_DOTNET_PATH=$(command -v dotnet)" >> "$GITHUB_ENV"
+          dotnet tool restore --tool-manifest .config/dotnet-tools.json
+          dotnet tool run kiota -- --version | grep -E '^1\.38\.0([^0-9]|$)'
+      - run: pnpm --dir tools/contracts setup:oasdiff
+      - name: Require complete test execution
+        working-directory: candidate/tools/contracts
+        run: |
+          node --experimental-test-coverage --test --test-concurrency=1 \
+            --test-coverage-include='src/**/*.mjs' --test-coverage-lines=80 \
+            test/unit/*.test.mjs test/integration/*.test.mjs | tee "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) tests [1-9][0-9]*$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) skipped 0$' "$RUNNER_TEMP/results"
+          grep -Eq '^(ℹ|#) todo 0$' "$RUNNER_TEMP/results"
+
+  build_p76:
+    name: P76 Image builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C candidate rev-parse HEAD)" = "450c1f135cedc0004f2f9d8044e629194002a405"
+      - run: test "$(git -C candidate show -s --format=%P HEAD)" = "402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - run: mkdir images
+      - name: Build pinned standards image
+        working-directory: candidate/tools/contracts
+        shell: bash
+        run: |
+          id=$(node scripts/build-standards-image.mjs | grep -E '^sha256:[0-9a-f]{64}$')
+          [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker save -o "$GITHUB_WORKSPACE/images/standards.tar" "$id"
+          echo "$id" > "$GITHUB_WORKSPACE/images/standards.id"
+      - name: Build pinned kiota image
+        working-directory: candidate/tools/contracts
+        shell: bash
+        run: |
+          id=$(node scripts/build-kiota-image.mjs | grep -E '^sha256:[0-9a-f]{64}$')
+          [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker save -o "$GITHUB_WORKSPACE/images/kiota.tar" "$id"
+          echo "$id" > "$GITHUB_WORKSPACE/images/kiota.id"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: images-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images/
+          retention-days: 30
+          if-no-files-found: error
+
+  scan_p76:
+    name: P76 Image inventory and findings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: [build_p76]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C candidate rev-parse HEAD)" = "450c1f135cedc0004f2f9d8044e629194002a405"
+      - run: test "$(git -C candidate show -s --format=%P HEAD)" = "402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 5f1e00604f2862221a6bc5c3761fe65f912a0dba
+          path: trusted
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C trusted rev-parse HEAD)" = "5f1e00604f2862221a6bc5c3761fe65f912a0dba"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Recompute and verify image identities
+        shell: bash
+        run: |
+          for key in standards kiota; do
+            id=$(cat "images/$key.id")
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "images/$key.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${key^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - name: Scan from the pinned verifier against the merge revision
+        id: inventory
+        working-directory: candidate
+        run: GITHUB_SHA=450c1f135cedc0004f2f9d8044e629194002a405 node ../trusted/tools/contracts/scripts/image-evidence.mjs build ../inventory
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.inventory.outcome != 'skipped'
+        with:
+          name: inventory-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: inventory/*.json
+          retention-days: 30
+          if-no-files-found: error
+
+  sbom_p76:
+    name: P76 Independent diagnostic SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    needs: [build_p76, scan_p76]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          path: candidate
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C candidate rev-parse HEAD)" = "450c1f135cedc0004f2f9d8044e629194002a405"
+      - run: test "$(git -C candidate show -s --format=%P HEAD)" = "402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 5f1e00604f2862221a6bc5c3761fe65f912a0dba
+          path: trusted
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C trusted rev-parse HEAD)" = "5f1e00604f2862221a6bc5c3761fe65f912a0dba"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          persist-credentials: false
+          fetch-depth: 0
+      - run: test "$(git -C harness rev-parse HEAD)" = "${{ github.sha }}"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: images
+      - name: Recompute and verify image identities
+        shell: bash
+        run: |
+          for key in standards kiota; do
+            id=$(cat "images/$key.id")
+            [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            docker load -i "images/$key.tar"
+            test "$(docker image inspect --format '{{.Id}}' "$id")" = "$id"
+            echo "STOCKSENSE_${key^^}_IMAGE=$id" >> "$GITHUB_ENV"
+          done
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: inventory-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: inventory
+      - name: Install only pinned verifier dependencies without scripts
+        run: pnpm --dir trusted/tools/contracts install --frozen-lockfile --ignore-scripts
+      - name: Read exact candidate data with independently pinned code
+        shell: bash
+        run: |
+          for file in tools/contracts/Dockerfile.validator .github/workflows/contracts-required.yml; do
+            git -C candidate show "450c1f135cedc0004f2f9d8044e629194002a405:$file" > "trusted/$file"
+          done
+          for file in tools/contracts/{Dockerfile.generator-kiota,scripts/setup-oasdiff.mjs,package.json,scripts/build-kiota-runtime.py,kiota-runtime-inputs.json,pnpm-lock.yaml} .github/workflows/release-evidence.yml; do
+            cmp "trusted/$file" "candidate/$file"
+          done
+          node harness/.github/ci-shadow/image-sbom.mjs 450c1f135cedc0004f2f9d8044e629194002a405
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: diagnostic-sbom-76-450c1f135cedc0004f2f9d8044e629194002a405-${{ github.run_id }}-${{ github.run_attempt }}
+          path: diagnostic.cdx.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Block unresolved image findings without live ledger authority
+        run: |
+          node --input-type=module <<'NODE'
+          import { readImageEvidence } from './trusted/tools/contracts/src/image-evidence.mjs'
+          const ids = {validator: process.env.STOCKSENSE_STANDARDS_IMAGE, kiota: process.env.STOCKSENSE_KIOTA_IMAGE}
+          await readImageEvidence('inventory', ids, {requireClean:true})
+          NODE
+
+  guard_p76:
+    name: P76 base guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: harness
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: base
+          ref: 402ace3b195c291a756ed230a24a73199ef8349a
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.22.2
+          package-manager-cache: false
+      - run: node --test .github/scripts/public-pr-policy.test.mjs
+        working-directory: base
+      - name: Require protected path refusal and no live authorization
+        working-directory: base
+        run: node ../harness/.github/ci-shadow/policy.mjs base 76 402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029 450c1f135cedc0004f2f9d8044e629194002a405
+  policy_p76:
+    name: P76 workflow policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: harness
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: candidate
+          ref: 450c1f135cedc0004f2f9d8044e629194002a405
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - run: pnpm --dir tools/contracts install --frozen-lockfile
+        working-directory: candidate
+      - name: Require protected path refusal and no live authorization
+        working-directory: candidate
+        run: node ../harness/.github/ci-shadow/policy.mjs workflow 76 402ace3b195c291a756ed230a24a73199ef8349a 6dd4c3bed5768af72104e1a52859adbfb41bf029 450c1f135cedc0004f2f9d8044e629194002a405
+
+  summary:
+    name: "Trial / diagnostic summary (no merge authority)"
+    if: always()
+    needs: [scope, quality_p74, unit_p74, security_p74, compat_p74, canonical_p74, consumers_p74, integration_p74, coverage_p74, build_p74, scan_p74, sbom_p74, guard_p74, policy_p74, quality_p75, unit_p75, security_p75, compat_p75, canonical_p75, consumers_p75, integration_p75, coverage_p75, build_p75, scan_p75, sbom_p75, guard_p75, policy_p75, quality_p76, unit_p76, security_p76, compat_p76, canonical_p76, consumers_p76, integration_p76, coverage_p76, build_p76, scan_p76, sbom_p76, guard_p76, policy_p76]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify diagnostic source
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Report direct job outcomes
+        env:
+          RESULTS: >-
+            {"scope":"${{ needs.scope.result }}","quality_p74":"${{ needs.quality_p74.result }}","unit_p74":"${{ needs.unit_p74.result }}","security_p74":"${{ needs.security_p74.result }}","compat_p74":"${{ needs.compat_p74.result }}","canonical_p74":"${{ needs.canonical_p74.result }}","consumers_p74":"${{ needs.consumers_p74.result }}","integration_p74":"${{ needs.integration_p74.result }}","coverage_p74":"${{ needs.coverage_p74.result }}","build_p74":"${{ needs.build_p74.result }}","scan_p74":"${{ needs.scan_p74.result }}","sbom_p74":"${{ needs.sbom_p74.result }}","guard_p74":"${{ needs.guard_p74.result }}","policy_p74":"${{ needs.policy_p74.result }}","quality_p75":"${{ needs.quality_p75.result }}","unit_p75":"${{ needs.unit_p75.result }}","security_p75":"${{ needs.security_p75.result }}","compat_p75":"${{ needs.compat_p75.result }}","canonical_p75":"${{ needs.canonical_p75.result }}","consumers_p75":"${{ needs.consumers_p75.result }}","integration_p75":"${{ needs.integration_p75.result }}","coverage_p75":"${{ needs.coverage_p75.result }}","build_p75":"${{ needs.build_p75.result }}","scan_p75":"${{ needs.scan_p75.result }}","sbom_p75":"${{ needs.sbom_p75.result }}","guard_p75":"${{ needs.guard_p75.result }}","policy_p75":"${{ needs.policy_p75.result }}","quality_p76":"${{ needs.quality_p76.result }}","unit_p76":"${{ needs.unit_p76.result }}","security_p76":"${{ needs.security_p76.result }}","compat_p76":"${{ needs.compat_p76.result }}","canonical_p76":"${{ needs.canonical_p76.result }}","consumers_p76":"${{ needs.consumers_p76.result }}","integration_p76":"${{ needs.integration_p76.result }}","coverage_p76":"${{ needs.coverage_p76.result }}","build_p76":"${{ needs.build_p76.result }}","scan_p76":"${{ needs.scan_p76.result }}","sbom_p76":"${{ needs.sbom_p76.result }}","guard_p76":"${{ needs.guard_p76.result }}","policy_p76":"${{ needs.policy_p76.result }}"}
+        run: node .github/ci-shadow/pilot.mjs summary
